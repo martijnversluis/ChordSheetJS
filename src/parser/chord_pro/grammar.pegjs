@@ -45,11 +45,11 @@ Comment
     }
 
 AnnotationLyricsPair
-  = annotation:Annotation lyrics:$(Lyrics*) space:$(Space*) {
+  = annotation:Annotation lyrics:Lyrics? space:$(Space*) {
       return {
         type: 'chordLyricsPair',
         annotation: annotation || '',
-        lyrics: lyrics + (space || ''),
+        lyrics: (lyrics || '') + (space || ''),
       };
     }
 
@@ -297,13 +297,13 @@ TagAttributeName
   = $([a-zA-Z-_]+)
 
 TagAttributeValue
-  = "\"" chars:TagAttributeValueChar* "\"" {
-      return chars.map(c => c.char || c).join('');
+  = "\"" value:$(TagAttributeValueChar*) "\"" {
+      return value;
     }
 
 TagAttributeValueChar
   = MetaExpressionSource
-  / [^"}\\]
+  / [^"}]
   / Escape
     sequence: (
       "\\" { return { type: 'char', char: '\\'   }; }
@@ -312,4 +312,3 @@ TagAttributeValueChar
     ) {
       return sequence;
     }
-  / "\\"

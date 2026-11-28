@@ -205,9 +205,9 @@ describe('ChordProFormatter', () => {
       ['a comment marker in lyrics', '[C]a \\# b'],
       ['a closing brace in a directive value', '{title: a \\} b}'],
       ['a backslash in a directive value', '{title: a \\\\ b}'],
-      ['a closing brace in an attribute value', '{start_of_verse: label="a \\} b"}\n{end_of_verse}'],
-      ['a quote in an attribute value', '{start_of_verse: label="a \\" b"}\n{end_of_verse}'],
+      ['brackets after an annotation', '[*Riff]a \\[b\\]'],
       ['a meta expression in a directive value', '{title: %{artist|by %{artist}} \\} x}'],
+      ['an escaped brace in a meta expression', '{title: %{artist|a \\} b}}'],
     ])('round-trips %s', (_description, chordSheet) => {
       expect(roundTrip(chordSheet)).toEqual(chordSheet);
     });

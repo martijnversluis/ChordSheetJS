@@ -58,7 +58,6 @@ import {
   NUMBER, NUMERAL, NullableChordStyle, SOLFEGE, SYMBOL,
 } from '../constants';
 import {
-  escapeAttributeValue,
   escapeLyrics,
   escapeTagValue,
   escapeTagValuePreservingMetaExpressions,
@@ -352,9 +351,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
       return '';
     }
 
-    return keys
-      .map((key) => `${key}="${escapeAttributeValue(this.evaluateTagValue(tag.attributes[key], metadata))}"`)
-      .join(' ');
+    return keys.map((key) => `${key}="${this.evaluateTagValue(tag.attributes[key], metadata)}"`).join(' ');
   }
 
   formatChordLyricsPair(chordLyricsPair: ChordLyricsPair, line: Line, song: Song): string {
