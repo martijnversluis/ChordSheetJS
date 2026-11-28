@@ -46,11 +46,7 @@ Comment
 
 AnnotationLyricsPair
   = annotation:Annotation lyrics:Lyrics? space:$(Space*) {
-      return {
-        type: 'chordLyricsPair',
-        annotation: annotation || '',
-        lyrics: (lyrics || '') + (space || ''),
-      };
+      return helpers.breakAnnotationLyricsPairOnSoftLineBreak(annotation || '', (lyrics || '') + (space || ''));
     }
 
 ChordLyricsPair

@@ -963,6 +963,19 @@ Let it [Am]be
     expect(items[2]).toBeChordLyricsPair('B', 'bar');
   });
 
+  it('parses soft line breaks after an annotation', () => {
+    const chordSheet = String.raw`[*Riff]a\ b`;
+    const parser = new ChordProParser();
+    const song = parser.parse(chordSheet, { softLineBreaks: true });
+
+    const [first, softLineBreak, last] = song.lines[0].items as ChordLyricsPair[];
+
+    expect(first.annotation).toEqual('Riff');
+    expect(first.lyrics).toEqual('a');
+    expect(softLineBreak).toBeSoftLineBreak();
+    expect(last).toBeChordLyricsPair('', 'b');
+  });
+
   it('does not parse soft line breaks when disabled', () => {
     const chordSheet = heredoc`
       [Am]Let it be,\\ let it [C/G]be
