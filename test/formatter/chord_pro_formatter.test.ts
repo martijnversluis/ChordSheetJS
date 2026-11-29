@@ -208,6 +208,7 @@ describe('ChordProFormatter', () => {
       ['brackets after an annotation', '[*Riff]a \\[b\\]'],
       ['a meta expression in a directive value', '{title: %{artist|by %{artist}} \\} x}'],
       ['an escaped brace in a meta expression', '{title: %{artist|a \\} b}}'],
+      ['an escaped pipe in a meta expression in lyrics', '[C]x %{artist|a \\| b}'],
     ])('round-trips %s', (_description, chordSheet) => {
       expect(roundTrip(chordSheet)).toEqual(chordSheet);
     });
