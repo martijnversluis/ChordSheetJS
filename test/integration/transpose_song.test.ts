@@ -1,11 +1,19 @@
 import { heredoc } from '../util/utilities';
 
+import type Song from '../../src/chord_sheet/song';
 import {
+  ChordLyricsPair,
   ChordProFormatter,
   ChordProParser,
   ChordsOverWordsParser,
   TextFormatter,
 } from '../../src';
+
+function chordLineKey(song: Song): string | null {
+  return song.lines.find((line) => (
+    line.items.some((item) => item instanceof ChordLyricsPair)
+  ))?.key ?? null;
+}
 
 describe('transposing a song', () => {
   it('transposes with a delta', () => {
@@ -38,6 +46,202 @@ describe('transposing a song', () => {
 
     expect(updatedSong.key).toEqual('D');
     expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+  });
+
+  it('transposes new_key directives and uses them to normalize chords', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {new_key: G}
+      [G]section`;
+
+    const changedSheet = heredoc`
+      {key: D}
+      {new_key: A}
+      [A]section`;
+
+    const song = new ChordProParser().parse(chordpro);
+    const updatedSong = song.transpose(2);
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+    expect(chordLineKey(updatedSong)).toEqual('A');
+  });
+
+  it('normalizes transposed chords in the new key after a negative delta', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {new_key: D}
+      [C#]section`;
+
+    const changedSheet = heredoc`
+      {key: Bb}
+      {new_key: C}
+      [B]section`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).transpose(-2);
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+    expect(chordLineKey(updatedSong)).toEqual('C');
+  });
+
+  it('transposes chord grids in the new key', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {new_key: D}
+      {start_of_grid}
+      || C# . |
+      {end_of_grid}`;
+
+    const changedSheet = heredoc`
+      {key: Bb}
+      {new_key: C}
+      {start_of_grid}
+      || B . |
+      {end_of_grid}`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).transpose(-2);
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+  });
+
+  it('transposes the nk alias when no key directive is present', () => {
+    const chordpro = heredoc`
+      {nk: G}
+      [G]section`;
+
+    const changedSheet = heredoc`
+      {nk: A}
+      [A]section`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).transpose(2);
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+    expect(chordLineKey(updatedSong)).toEqual('A');
+  });
+
+  it('transposes multiple minor new_key directives without a song key', () => {
+    const chordpro = heredoc`
+      {new_key: Am}
+      [Am]first
+      {new_key: Dm}
+      [Dm]second`;
+
+    const changedSheet = heredoc`
+      {new_key: Gm}
+      [Gm]first
+      {new_key: Cm}
+      [Cm]second`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).transpose(-2);
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+    expect(updatedSong.lines.filter((line) => line.items.some((item) => item instanceof ChordLyricsPair))
+      .map((line) => line.key)).toEqual(['Gm', 'Cm']);
+  });
+
+  it('normalizes chord suffixes in transposed new keys when enabled', () => {
+    const chordpro = heredoc`
+      {new_key: C}
+      [Fsus2]section`;
+
+    const changedSheet = heredoc`
+      {new_key: D}
+      [G2]section`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).transpose(2, { normalizeChordSuffix: true });
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+  });
+
+  it('transposes new keys when decapo removes the capo', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {capo: 2}
+      {new_key: G}
+      [G]section`;
+
+    const changedSheet = heredoc`
+      {key: D}
+      {new_key: A}
+      [A]section`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).decapo();
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+  });
+
+  it('transposes new keys when changing the song key', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {new_key: G}
+      [G]section`;
+
+    const changedSheet = heredoc`
+      {key: D}
+      {new_key: A}
+      [A]section`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).changeKey('D');
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+  });
+
+  it('keeps new keys unchanged when only setting the song key', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {new_key: G}
+      [G]section`;
+
+    const changedSheet = heredoc`
+      {key: D}
+      {new_key: G}
+      [G]section`;
+
+    const updatedSong = new ChordProParser().parse(chordpro).setKey('D');
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+    expect(chordLineKey(updatedSong)).toEqual('G');
+  });
+
+  it('transposes new keys when using the modifier alias', () => {
+    const chordpro = heredoc`
+      {key: F#}
+      {new_key: C#}
+      [C#]section`;
+
+    const changedSheet = heredoc`
+      {key: Gb}
+      {new_key: Db}
+      [Db]section`;
+
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const updatedSong = new ChordProParser().parse(chordpro).useModifier('b');
+
+    expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
+    expect(chordLineKey(updatedSong)).toEqual('Db');
+    expect(emitWarning).toHaveBeenCalledWith(expect.stringContaining('useModifier is deprecated'));
+    emitWarning.mockRestore();
+  });
+
+  it.each(['Q7x', ''])('keeps the previous key for invalid or empty new_key values (%s)', (value) => {
+    const chordpro = `{key: C}\n{new_key: ${value}}\n[C#]section`;
+    const updatedSong = new ChordProParser().parse(chordpro).transpose(-2);
+
+    expect(new ChordProFormatter().format(updatedSong)).toContain('[Cb]section');
+  });
+
+  it('round trips new keys and leaves the source song unchanged', () => {
+    const chordpro = heredoc`
+      {key: C}
+      {new_key: D}
+      [C#]section`;
+
+    const song = new ChordProParser().parse(chordpro);
+    const formattedSong = new ChordProFormatter().format(song);
+    const roundTrippedSong = song.transpose(2).transpose(-2);
+
+    expect(new ChordProFormatter().format(roundTrippedSong)).toEqual(formattedSong);
+    expect(new ChordProFormatter().format(song)).toEqual(formattedSong);
+    expect(chordLineKey(song)).toEqual('D');
   });
 
   it('transposes up', () => {
