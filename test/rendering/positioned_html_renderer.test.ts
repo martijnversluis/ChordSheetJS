@@ -1,7 +1,7 @@
 import Chord from '../../src/chord';
 import ChordLyricsPair from '../../src/chord_sheet/chord_lyrics_pair';
 import Line from '../../src/chord_sheet/line';
-import PositionedHtmlRenderer from '../../src/rendering/html/positioned_html_renderer';
+import PositionedHtmlRenderer from '../../src/rendering/html/html_layout_planner';
 import Song from '../../src/chord_sheet/song';
 import Tag from '../../src/chord_sheet/tag';
 import {

@@ -1,6 +1,6 @@
 import { DomMeasurer } from '../layout/measurement';
 import MeasurementBasedFormatter from './measurement_based_formatter';
-import PositionedHtmlRenderer from '../rendering/html/positioned_html_renderer';
+import PositionedHtmlRenderer from '../rendering/html/html_layout_planner';
 import Song from '../chord_sheet/song';
 import { getMeasuredHtmlDefaultConfig } from './configuration/default_config_manager';
 import { LayoutConfig, LayoutEngine, layoutNeedsTotalPageAwareAutoHeight } from '../layout/engine';
