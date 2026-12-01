@@ -20,9 +20,8 @@ LineWithNewline
     }
 
 Line
-  = lyrics:$(Lyrics?) tokens:Token* chords:Chord? comment:Comment? Space* {
+  = tokens:Token* chords:Chord? comment:Comment? Space* {
       return helpers.buildLine([
-          lyrics ? { type: 'chordLyricsPair', chords: '', lyrics } : null,
           ...helpers.combineChordLyricsPairs(tokens.flat(), options.chopFirstWord),
           chords ? helpers.buildChordLyricsPair(chords, '') : null,
           comment ? { type: 'comment', comment } : null,
@@ -46,12 +45,8 @@ Comment
     }
 
 AnnotationLyricsPair
-  = annotation:Annotation lyrics:$(Lyrics*) space:$(Space*) {
-      return {
-        type: 'chordLyricsPair',
-        annotation: annotation || '',
-        lyrics: lyrics + (space || ''),
-      };
+  = annotation:Annotation lyrics:Lyrics? space:$(Space*) {
+      return helpers.breakAnnotationLyricsPairOnSoftLineBreak(annotation || '', (lyrics || '') + (space || ''));
     }
 
 ChordLyricsPair
