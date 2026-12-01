@@ -5,17 +5,28 @@ import SongMap from './song_map';
 import SongMapOccurrence from './song_map_occurrence';
 import SongSection from './song_section';
 import Tag from '../chord_sheet/tag';
+import commentHeading from './comment_heading';
 
 import { RepeatPresentation } from './presentation';
 import { isCondensed, occurrenceRuns, repeatLabel } from './repeat_grouping';
 
-/** Returns the section lines with the repeat count in the label of the section delimiter */
+function withRepeatCount(item: Tag, isCommentHeading: boolean, count: number): Tag {
+  if (item.isSectionStart()) return item.setAttribute('label', repeatLabel(item.label, count));
+  if (isCommentHeading) return item.set({ value: repeatLabel(item.value, count) });
+  return item;
+}
+
+/**
+ * Returns the section lines with the repeat count in the heading: the label of the section directive, or the
+ * text of the comment heading
+ */
 function withRepeatLabel(section: SongSection, count: number): Line[] {
-  return section.lines.map((line) => {
+  return section.lines.map((line, index) => {
     const clone = line.clone();
+    const isCommentHeading = index === 0 && commentHeading(line) !== null;
 
     clone.items = clone.items.map((item) => (
-      item instanceof Tag && item.isSectionStart() ? item.setAttribute('label', repeatLabel(item.label, count)) : item
+      item instanceof Tag ? withRepeatCount(item, isCommentHeading, count) : item
     ));
 
     return clone;
