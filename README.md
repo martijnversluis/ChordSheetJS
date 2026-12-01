@@ -379,9 +379,10 @@ new TextFormatter({ renderOrder: 'mapped', repeatPresentation: 'condensed' }).fo
 ```
 
 A repeat instruction that the label already has is replaced, so a `Chorus (2x)` label stays `Chorus (2x)`. A section
-without a label is labelled with the repeat count alone, and a section without a section delimiter has nowhere to
-show the repeat count, so its occurrences stay in full. Occurrences of one section that are not adjacent keep their
-own position in the output.
+without a label is labelled with the repeat count alone. A section headed by a comment, such as `{comment: Chorus}`,
+shows the count in the comment: `Chorus (2x)`. A section with neither a section delimiter nor a comment heading has
+nowhere to show the repeat count, so its occurrences stay in full. Occurrences of one section that are not adjacent
+keep their own position in the output.
 
 Condensing is presentation only: the song map keeps one occurrence per performance, and `renderOrder: 'source'`
 output is not affected.
