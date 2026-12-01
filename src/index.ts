@@ -117,6 +117,11 @@ export type { Measurer, TextDimensions } from './layout/measurement/measurer';
 export { DomMeasurer } from './layout/measurement';
 export { CanvasMeasurer } from './layout/measurement';
 export type { CanvasMeasurerContext, CanvasMeasurerOptions } from './layout/measurement/canvas_measurer';
+export type { MeasuredHtmlFormatterOptions } from './formatter/measured_html_formatter';
+export { computeMeasuredHtmlLayout } from './formatter/compute_measured_html_layout';
+export type { ComputeMeasuredHtmlLayoutOptions } from './formatter/compute_measured_html_layout';
+export { drawMeasuredHtmlLayout } from './rendering/html/measured_html_drawer';
+export type * from './rendering/html/measured_html_layout';
 export { LayoutEngine } from './layout/engine/layout_engine';
 
 export {

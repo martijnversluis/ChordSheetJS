@@ -2,13 +2,15 @@ import ChordLyricsPair from '../../chord_sheet/chord_lyrics_pair';
 import Dimensions from '../../layout/engine/dimensions';
 import HtmlElementStyler from './html_element_styler';
 import Line from '../../chord_sheet/line';
+import { Measurer } from '../../layout/measurement/measurer';
+import ParagraphGroup from './paragraph_group';
 import SoftLineBreak from '../../chord_sheet/soft_line_break';
 import Song from '../../chord_sheet/song';
 import Tag from '../../chord_sheet/tag';
+import { chordRunsFor } from './chord_run_renderer';
 import { getCapos } from '../../helpers';
 import { isChordTokenKind } from '../../chord_sheet/chord_line_token';
 import { isComment } from '../../template_helpers';
-import renderChordRuns from './chord_run_renderer';
 import {
   FontConfiguration,
   FontSection,
@@ -18,31 +20,61 @@ import {
   MeasuredHtmlFormatterConfiguration,
   resolveFontConfiguration,
 } from '../../formatter/configuration';
-import HtmlDocWrapper, { HtmlContentFrame } from './html_doc_wrapper';
 import LayoutSectionRenderer, {
   HorizontalBounds,
   LayoutRenderingBackend,
 } from '../shared/layout_section_renderer';
 import { LineLayout, MeasuredItem } from '../../layout/engine';
-import ParagraphGroup, { ParagraphBounds } from './paragraph_group';
+import {
+  MeasuredHtmlContentArea,
+  MeasuredHtmlContentFrame,
+  MeasuredHtmlCss,
+  MeasuredHtmlElement,
+  MeasuredHtmlLayout,
+  MeasuredHtmlLine,
+  MeasuredHtmlParagraph,
+  MeasuredHtmlSectionItem,
+} from './measured_html_layout';
 import Renderer, { ParagraphLayout, PositionedElement } from '../renderer';
-
-declare const document: any;
 
 interface ResolvedContentFrame {
   bounds: HorizontalBounds;
-  frame: HtmlContentFrame;
+  frame: MeasuredHtmlContentFrame;
 }
 
+type LayoutSectionName = 'header' | 'footer';
+
 /**
- * HtmlRenderer renders a song as HTML with absolute positioning
+ * Places every element of a song on its page and column, and writes the result down as plain
+ * {@link MeasuredHtmlLayout} data. It measures with the measurer it gets and never touches the DOM, so it runs in
+ * a web worker. {@link PositionedHtmlRenderer} draws the result as HTML.
  */
-class PositionedHtmlRenderer extends Renderer {
-  private configuration: MeasuredHtmlFormatterConfiguration;
+class HtmlLayoutPlanner extends Renderer {
+  protected configuration: MeasuredHtmlFormatterConfiguration;
+
+  protected measurer: Measurer;
+
+  protected styler: HtmlElementStyler;
+
+  protected contentBounds: HorizontalBounds | undefined;
+
+  protected contentFrame: MeasuredHtmlContentFrame | null = null;
+
+  /** The page the drawing step would be on, which may trail {@link currentPage} */
+  protected docCurrentPage = 1;
+
+  /** The number of pages the drawing step needs */
+  protected pageCount = 1;
+
+  private plannedParagraphs: MeasuredHtmlParagraph[] = [];
+
+  private plannedSectionItems: MeasuredHtmlSectionItem[] = [];
+
+  private currentParagraphLines: MeasuredHtmlLine[] = [];
 
   private currentLayoutFontStyle: FontConfiguration | null = null;
 
-  private currentLayoutSection: 'header' | 'footer' | null = null;
+  private currentLayoutSection: LayoutSectionName | null = null;
 
   private currentLayoutTextItem: LayoutContentItemWithText | null = null;
 
@@ -52,37 +84,13 @@ class PositionedHtmlRenderer extends Renderer {
 
   private _dimensionCacheKey: string | null = null;
 
-  private styler: HtmlElementStyler;
-
-  private contentBounds: HorizontalBounds | undefined;
-
-  container: HTMLElement;
-
-  doc: HtmlDocWrapper;
-
-  /**
-   * Creates a new HtmlRenderer
-   */
-  constructor(
-    song: Song,
-    container: HTMLElement,
-    configuration: MeasuredHtmlFormatterConfiguration,
-  ) {
+  constructor(song: Song, configuration: MeasuredHtmlFormatterConfiguration, measurer: Measurer) {
     super(song);
-    this.container = container;
     this.configuration = configuration;
+    this.measurer = measurer;
     this.styler = new HtmlElementStyler({
       cssClassPrefix: configuration.cssClassPrefix,
       cssClasses: configuration.cssClasses,
-    });
-
-    if (!container) {
-      throw new Error('Container element is required');
-    }
-
-    this.doc = new HtmlDocWrapper(container, {
-      width: this.configuration.pageSize.width,
-      height: this.configuration.pageSize.height,
     });
   }
 
@@ -104,25 +112,64 @@ class PositionedHtmlRenderer extends Renderer {
       marginBottom: this.getBottomMargin(),
       columnWidth: this.getColumnWidth(),
       columnCount: this.getColumnCount(),
-      currentPage: this.doc.currentPage,
-      totalPages: this.doc.totalPages,
+      currentPage: this.docCurrentPage,
+      totalPages: this.pageCount,
       renderTime: this.renderTime,
       dimensions: this.dimensions,
     };
   }
 
-  getDoc(): HtmlDocWrapper {
-    return this.doc;
-  }
-
-  getHTML(): HTMLElement {
-    return this.container;
-  }
-
+  /**
+   * Narrows the content to the used columns when `contentWidth` is `fit-columns`.
+   */
   setContentFrame(maxUsedColumn: number): void {
     const resolvedFrame = this.resolveContentFrame(maxUsedColumn);
     this.contentBounds = resolvedFrame?.bounds;
-    this.doc.setContentFrame(resolvedFrame?.frame || null);
+    this.contentFrame = resolvedFrame?.frame || null;
+  }
+
+  /**
+   * Returns what the latest {@link render} call placed, as plain data.
+   */
+  getMeasuredHtmlLayout(
+    { totalPages, maxUsedColumn }: { totalPages: number; maxUsedColumn: number },
+  ): MeasuredHtmlLayout {
+    const { margins } = this.dimensions;
+
+    return {
+      pageSize: { ...this.getDocPageSize() },
+      pageCount: this.pageCount,
+      totalPages,
+      maxUsedColumn,
+      columnCount: this.getColumnCount(),
+      columnWidth: this.getColumnWidth(),
+      columnSpacing: this.getColumnSpacing(),
+      margins: {
+        top: margins.top, right: margins.right, bottom: margins.bottom, left: margins.left,
+      },
+      contentFrame: this.contentFrame ? { ...this.contentFrame } : null,
+      contentAreas: this.planContentAreas(totalPages),
+      paragraphs: this.plannedParagraphs,
+      headersAndFooters: this.plannedSectionItems,
+      metadata: this.song.getMetadata(this.configuration).merge(this.song.metadata).all(),
+      css: this.planCss(),
+    };
+  }
+
+  private planContentAreas(totalPages: number): MeasuredHtmlContentArea[] {
+    return Array.from({ length: this.pageCount }, (_value, index) => ({
+      page: index + 1,
+      startY: this.getContentStartY(index + 1, totalPages),
+      bottomY: this.getContentBottomY(index + 1, totalPages),
+    }));
+  }
+
+  private planCss(): MeasuredHtmlCss {
+    return {
+      classPrefix: this.styler.prefix,
+      classes: { ...(this.configuration.cssClasses || {}) } as Record<string, string>,
+      additionalCss: this.configuration.additionalCss || null,
+    };
   }
 
   private resolveContentFrame(maxUsedColumn: number): ResolvedContentFrame | null {
@@ -142,31 +189,27 @@ class PositionedHtmlRenderer extends Renderer {
     };
   }
 
-  dispose(): void {
-    if (this.doc) {
-      this.doc.dispose();
-    }
-  }
-
   //
   // ABSTRACT METHOD IMPLEMENTATIONS
   //
 
   protected initializeBackend(): void {
-    if (this.configuration.additionalCss) {
-      const styleElement = document.createElement('style');
-      styleElement.textContent = this.configuration.additionalCss;
-      document.head.appendChild(styleElement);
-    }
+    this.plannedParagraphs = [];
+    this.plannedSectionItems = [];
   }
 
   protected createNewPage(): void {
-    this.doc.newPage();
+    this.docCurrentPage += 1;
+    this.pageCount = Math.max(this.pageCount, this.docCurrentPage);
+  }
+
+  private setDocPage(page: number): void {
+    this.docCurrentPage = page;
+    this.pageCount = Math.max(this.pageCount, page);
   }
 
   protected renderChordDiagrams(): void {
-    // eslint-disable-next-line no-console
-    console.log('Chord diagram rendering is stubbed out');
+    // Chord diagrams are not drawn in HTML
   }
 
   protected renderHeadersAndFooters(): void {
@@ -184,15 +227,17 @@ class PositionedHtmlRenderer extends Renderer {
     this.resetLayoutRenderingState();
   }
 
-  private renderLayoutForEachPage(layoutConfig: LayoutItem, section: 'header' | 'footer'): void {
-    this.doc.eachPage((_page, index) => {
-      this.currentLayoutSection = section;
+  private renderLayoutForEachPage(layoutConfig: LayoutItem, section: LayoutSectionName): void {
+    const totalPages = this.pageCount;
+
+    for (let page = 1; page <= totalPages; page += 1) {
+      this.docCurrentPage = page;
       this.resetLayoutRenderingState(section);
-      this.createLayoutRenderer(index + 1, this.doc.totalPages).renderLayout(layoutConfig, section);
-    });
+      this.createLayoutRenderer(page, totalPages).renderLayout(layoutConfig, section);
+    }
   }
 
-  private resetLayoutRenderingState(section: 'header' | 'footer' | null = null): void {
+  private resetLayoutRenderingState(section: LayoutSectionName | null = null): void {
     this.currentLayoutSection = section;
     this.currentLayoutFontStyle = null;
     this.currentLayoutTextItem = null;
@@ -211,21 +256,20 @@ class PositionedHtmlRenderer extends Renderer {
 
   private createLayoutBackend(page: number, totalPages: number): LayoutRenderingBackend {
     return {
-      pageSize: this.doc.pageSize,
+      pageSize: this.getDocPageSize(),
       currentPage: page,
       totalPages,
-      text: (content, x, y) => this.renderHtmlText(content, x, y),
-      getTextWidth: (text, font) => this.doc.getTextWidth(text, font!),
-      splitTextToSize: (text, maxWidth, font) => this.doc.splitTextToSize(text, maxWidth, font!),
+      text: (content, x, y) => this.planSectionText(content, x, y),
+      getTextWidth: (text, font) => this.measurer.measureTextWidth(text, font!),
+      splitTextToSize: (text, maxWidth, font) => this.measurer.splitTextToSize(text, maxWidth, font!),
       setFontStyle: (style) => {
         this.currentLayoutFontStyle = style;
       },
       setTextItem: (item) => {
         this.currentLayoutTextItem = item;
       },
-      addElement: (element, x, y) => this.doc.addElement(element, x, y),
-      addImage: (src, _format, x, y, width, height) => this.renderHtmlImage(src, x, y, width, height),
-      line: (x1, y1, x2, y2) => this.renderHtmlLine(x1, y1, x2, y2),
+      addImage: (src, _format, x, y, width, height) => this.planSectionImage(src, x, y, width, height),
+      line: (x1, y1, x2) => this.planSectionLine(x1, y1, x2),
       setLineStyle: (style) => {
         this.currentLineStyle = style;
       },
@@ -233,57 +277,57 @@ class PositionedHtmlRenderer extends Renderer {
     };
   }
 
-  private renderHtmlText(content: string, x: number, y: number): void {
-    const element = document.createElement('div');
-    element.className = `${this.styler.prefix}header-text`;
-    this.applyLayoutTextClasses(element);
+  private planSectionText(text: string, x: number, y: number): void {
+    const classNames = [`${this.styler.prefix}header-text`];
+    const addClass = (className: string | undefined) => {
+      if (className && !classNames.includes(className)) classNames.push(className);
+    };
 
-    element.textContent = content;
-    this.applyLayoutTextStyles(element);
+    addClass(this.currentLayoutSection ? this.styler.getCustomClass(this.currentLayoutSection) : undefined);
+    addClass(this.currentLayoutTextItem?.cssClass);
 
-    this.doc.addElement(element, x, y);
+    const elementStyle = this.currentLayoutTextItem?.elementStyle;
+
+    this.plannedSectionItems.push({
+      kind: 'text',
+      section: this.currentLayoutSection || 'header',
+      page: this.docCurrentPage,
+      x,
+      y,
+      text,
+      classNames,
+      elementStyle: elementStyle ? { ...elementStyle } as Record<string, string> : null,
+      font: this.currentLayoutFontStyle ? { ...this.currentLayoutFontStyle } : null,
+    });
   }
 
-  private applyLayoutTextClasses(element: HTMLDivElement): void {
-    const sectionClass = this.currentLayoutSection ? this.styler.getCustomClass(this.currentLayoutSection) : undefined;
-    if (sectionClass) {
-      element.classList.add(sectionClass);
-    }
-
-    if (this.currentLayoutTextItem?.cssClass) {
-      element.classList.add(this.currentLayoutTextItem.cssClass);
-    }
+  private planSectionImage(src: string, x: number, y: number, width: number, height: number): void {
+    this.plannedSectionItems.push({
+      kind: 'image',
+      section: this.currentLayoutSection || 'header',
+      page: this.docCurrentPage,
+      x,
+      y,
+      width,
+      height,
+      src,
+    });
   }
 
-  private applyLayoutTextStyles(element: HTMLDivElement): void {
-    if (this.currentLayoutTextItem?.elementStyle) {
-      Object.assign(element.style, this.currentLayoutTextItem.elementStyle);
-    }
-
-    if (this.currentLayoutFontStyle) {
-      this.styler.applyFontStyle(element, this.currentLayoutFontStyle);
-    }
-  }
-
-  private renderHtmlImage(src: string, x: number, y: number, width: number, height: number): void {
-    const img = document.createElement('img');
-    img.className = `${this.styler.prefix}image`;
-    img.src = src;
-    img.style.width = `${width}px`;
-    img.style.height = `${height}px`;
-    this.doc.addElement(img, x, y);
-  }
-
-  private renderHtmlLine(x1: number, y1: number, x2: number, _y2: number): void {
-    const lineElement = document.createElement('div');
-    lineElement.className = `${this.styler.prefix}line`;
+  private planSectionLine(x1: number, y1: number, x2: number): void {
     const lineStyle = this.currentLineStyle;
-    lineElement.style.width = `${x2 - x1}px`;
-    lineElement.style.height = '0';
-    lineElement.style.borderBottomWidth = `${lineStyle?.width ?? 1}px`;
-    lineElement.style.borderBottomStyle = lineStyle?.dash?.length ? 'dashed' : 'solid';
-    lineElement.style.borderBottomColor = lineStyle?.color ?? '#000000';
-    this.doc.addElement(lineElement, x1, y1);
+
+    this.plannedSectionItems.push({
+      kind: 'line',
+      section: this.currentLayoutSection || 'header',
+      page: this.docCurrentPage,
+      x: x1,
+      y: y1,
+      width: x2 - x1,
+      lineWidth: lineStyle?.width ?? 1,
+      dashed: !!lineStyle?.dash?.length,
+      color: lineStyle?.color ?? '#000000',
+    });
   }
 
   protected renderParagraphs(paragraphLayouts: ParagraphLayout[]): void {
@@ -296,16 +340,13 @@ class PositionedHtmlRenderer extends Renderer {
     const paragraphElements: PositionedElement[] = [];
     const originalElements = this.elements;
     this.elements = paragraphElements;
+    this.currentParagraphLines = [];
 
     layout.units.forEach((lines) => {
       this.renderLineItems(lines);
     });
 
-    const groups = this.groupElementsByPageAndColumn(paragraphElements);
-
-    Object.values(groups).forEach((group, groupIndex) => {
-      this.renderElementGroup(group, paragraphIndex, groupIndex, layout);
-    });
+    this.plannedParagraphs.push(this.planParagraph(layout, paragraphIndex, paragraphElements));
 
     if (layout.addSpacing && paragraphIndex < paragraphLayouts.length - 1) {
       this.y += this.getParagraphSpacing();
@@ -313,6 +354,22 @@ class PositionedHtmlRenderer extends Renderer {
 
     this.x = this.getColumnStartX();
     this.elements = originalElements;
+  }
+
+  private planParagraph(
+    layout: ParagraphLayout,
+    paragraphIndex: number,
+    paragraphElements: PositionedElement[],
+  ): MeasuredHtmlParagraph {
+    const groups = Object.values(this.groupElementsByPageAndColumn(paragraphElements));
+
+    return {
+      index: paragraphIndex,
+      sectionType: layout.sectionType,
+      addSpacing: layout.addSpacing,
+      lines: this.currentParagraphLines,
+      groups: groups.map((group, groupIndex) => this.planElementGroup(group, paragraphIndex, groupIndex, layout)),
+    };
   }
 
   private groupElementsByPageAndColumn(elements: PositionedElement[]): Record<string, PositionedElement[]> {
@@ -323,6 +380,54 @@ class PositionedHtmlRenderer extends Renderer {
       groups[key].push(el);
     });
     return groups;
+  }
+
+  private planElementGroup(
+    group: PositionedElement[],
+    paragraphIndex: number,
+    groupIndex: number,
+    layout: ParagraphLayout,
+  ) {
+    const { page, column } = group[0];
+    this.setDocPage(page);
+
+    const { prefix } = this.styler;
+
+    return {
+      page,
+      column,
+      bounds: ParagraphGroup.calculateBounds(group),
+      className: this.styler.createClassName(
+        `${prefix}paragraph`,
+        `paragraph-${paragraphIndex}-${groupIndex}`,
+        `${prefix}${layout.sectionType}`,
+      ),
+      elements: group.map((element) => this.planElement(element)),
+    };
+  }
+
+  private planElement(element: PositionedElement): MeasuredHtmlElement {
+    const { prefix } = this.styler;
+    const chordRuns = chordRunsFor(element, this.configuration, this.useUnicodeModifiers());
+
+    return {
+      x: element.x,
+      y: element.y,
+      width: element.width,
+      height: element.height,
+      content: element.content,
+      type: element.type,
+      ...(element.style && { style: element.style }),
+      page: element.page,
+      column: element.column,
+      ...(element.tokenVariant && { tokenVariant: element.tokenVariant }),
+      className: this.styler.createClassName(
+        `${prefix}element ${prefix}${element.type}`,
+        element.tokenVariant ? `${prefix}${element.type}-${element.tokenVariant}` : undefined,
+        this.styler.getCustomClass(element.type),
+      ),
+      ...(chordRuns && { chordRuns }),
+    };
   }
 
   protected renderLineItems(lines: LineLayout[]): void {
@@ -360,9 +465,15 @@ class PositionedHtmlRenderer extends Renderer {
   }
 
   private renderLineContent(lineLayout: LineLayout, ctx: { column: number; page: number }): void {
-    const { items, lineHeight, line } = lineLayout;
+    const {
+      items, lineHeight, line, type,
+    } = lineLayout;
     const yOffset = this.y;
     const { chordsYOffset, lyricsYOffset } = this.calculateChordLyricYOffsets(items, yOffset);
+
+    this.currentParagraphLines.push({
+      type, page: ctx.page, column: ctx.column, x: this.x, y: yOffset, height: lineHeight,
+    });
 
     let currentX = this.x;
     items.forEach((measuredItem) => {
@@ -488,26 +599,11 @@ class PositionedHtmlRenderer extends Renderer {
   }
 
   protected measureText(text: string, font: FontConfiguration): { width: number; height: number } {
-    const { w, h } = this.doc.getTextDimensions(text, font);
-    return { width: w, height: h };
+    return this.measurer.measureText(text, font);
   }
 
   protected finalizeRendering(): void {
-    const pageCount = Math.max(this.currentPage, this.doc.totalPages);
-
-    while (this.doc.totalPages < pageCount) {
-      this.doc.createPage();
-    }
-
-    for (let page = 1; page <= pageCount; page += 1) {
-      const pageElements = this.getElementsForPage(page);
-      if (pageElements.length > 0) {
-        this.doc.setPage(page);
-        pageElements.forEach((element) => {
-          this.drawElement(element);
-        });
-      }
-    }
+    this.pageCount = Math.max(this.currentPage, this.pageCount);
   }
 
   //
@@ -528,7 +624,7 @@ class PositionedHtmlRenderer extends Renderer {
   }
 
   protected getDocPageSize(): { width: number; height: number } {
-    return this.doc.pageSize;
+    return this.configuration.pageSize;
   }
 
   protected override getHeaderHeightForPage(page: number, totalPages: number): number {
@@ -551,118 +647,8 @@ class PositionedHtmlRenderer extends Renderer {
     return this.createLayoutRenderer(page, totalPages).measureLayoutHeight(layoutConfig);
   }
 
-  //
-  // PRIVATE HELPERS
-  //
-
-  private createElementGroupDiv(
-    x: number,
-    y: number,
-    content: string,
-    classes: (string | undefined)[],
-  ): HTMLElement {
-    const div = document.createElement('div');
-    div.className = this.styler.createClassName(...classes);
-
-    Object.assign(div.style, {
-      position: 'absolute',
-      left: `${x}px`,
-      top: `${y}px`,
-    });
-
-    div.textContent = content;
-    return div;
-  }
-
-  private renderElementGroup(
-    group: PositionedElement[],
-    paragraphIndex: number,
-    groupIndex: number,
-    layout: ParagraphLayout,
-  ) {
-    const { page } = group[0];
-    this.doc.setPage(page);
-
-    const bounds = ParagraphGroup.calculateBounds(group);
-    const { prefix } = this.styler;
-
-    const paragraphDiv = ParagraphGroup.createElement(bounds, this.styler.createClassName(
-      `${prefix}paragraph`,
-      `paragraph-${paragraphIndex}-${groupIndex}`,
-      `${prefix}${layout.sectionType}`,
-    ));
-
-    group.forEach((element) => {
-      this.renderElement(element, bounds, paragraphDiv);
-    });
-
-    this.doc.addElement(paragraphDiv, bounds.minX, bounds.minY);
-  }
-
-  private renderElement(element: PositionedElement, bounds: ParagraphBounds, paragraphDiv: any) {
-    const { prefix } = this.styler;
-    const htmlElement = this.createElementGroupDiv(
-      element.x - bounds.minX,
-      element.y - bounds.minY,
-      element.content,
-      [
-        `${prefix}element ${prefix}${element.type}`,
-        element.tokenVariant ? `${prefix}${element.type}-${element.tokenVariant}` : undefined,
-        this.styler.getCustomClass(element.type),
-      ],
-    );
-
-    renderChordRuns(htmlElement, element, this.configuration, this.styler, this.useUnicodeModifiers());
-    this.styler.applyElementStyle(htmlElement, element);
-    paragraphDiv.appendChild(htmlElement);
-  }
-
-  private drawElement(element: PositionedElement): void {
-    switch (element.type) {
-      case 'chord':
-      case 'rhythm-symbol':
-      case 'barline':
-      case 'instruction':
-      case 'no-chord':
-      case 'annotation':
-      case 'lyrics':
-      case 'sectionLabel':
-      case 'comment':
-        this.drawTextElement(element);
-        break;
-      default:
-        // eslint-disable-next-line no-console
-        console.warn(`Unknown element type: ${element.type}`);
-        break;
-    }
-  }
-
-  private drawTextElement(element: PositionedElement): void {
-    const htmlElement = document.createElement('div');
-    const { prefix } = this.styler;
-    htmlElement.className = this.styler.createClassName(
-      `${prefix}element`,
-      `${prefix}${element.type}`,
-      element.tokenVariant ? `${prefix}${element.type}-${element.tokenVariant}` : undefined,
-    );
-
-    const customClass = this.styler.getCustomClass(element.type);
-    if (customClass) {
-      htmlElement.classList.add(customClass);
-    }
-
-    htmlElement.textContent = element.content;
-    renderChordRuns(htmlElement, element, this.configuration, this.styler, this.useUnicodeModifiers());
-
-    if (element.style) {
-      this.styler.applyElementStyle(htmlElement, element);
-    }
-
-    this.doc.addElement(htmlElement, element.x, element.y);
-  }
-
   private buildDimensions(): Dimensions {
-    const { width, height } = this.doc.pageSize;
+    const { width, height } = this.getDocPageSize();
     const {
       columnCount,
       columnSpacing,
@@ -679,7 +665,7 @@ class PositionedHtmlRenderer extends Renderer {
   }
 
   private generateDimensionCacheKey(): string {
-    const { width, height } = this.doc.pageSize;
+    const { width, height } = this.getDocPageSize();
     const { layout } = this.configuration;
     const { global } = layout.sections;
 
@@ -717,4 +703,4 @@ class PositionedHtmlRenderer extends Renderer {
   }
 }
 
-export default PositionedHtmlRenderer;
+export default HtmlLayoutPlanner;

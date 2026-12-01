@@ -1,9 +1,10 @@
 import Chord from '../../src/chord';
 import ChordLyricsPair from '../../src/chord_sheet/chord_lyrics_pair';
 import Line from '../../src/chord_sheet/line';
-import PositionedHtmlRenderer from '../../src/rendering/html/html_layout_planner';
+import PositionedHtmlRenderer from '../../src/rendering/html/positioned_html_renderer';
 import Song from '../../src/chord_sheet/song';
 import Tag from '../../src/chord_sheet/tag';
+import { drawMeasuredHtmlLayoutIntoDoc } from '../../src/rendering/html/measured_html_drawer';
 import {
   FontConfiguration,
   LayoutContentItemWithLine,
@@ -395,6 +396,18 @@ describe('PositionedHtmlRenderer', () => {
     }]);
   }
 
+  function drawPlanned(renderer: PositionedHtmlRenderer): void {
+    const layout = renderer.getMeasuredHtmlLayout({ totalPages: 1, maxUsedColumn: 0 });
+    drawMeasuredHtmlLayoutIntoDoc(layout, renderer.getDoc());
+  }
+
+  function drawSingleElement(renderer: PositionedHtmlRenderer, doc: DocStub, element: any): MockElement {
+    renderParagraphElements(renderer, [element]);
+    drawPlanned(renderer);
+    const paragraphDiv = doc.addElement.mock.calls[0][0] as MockElement;
+    return paragraphDiv.children[0];
+  }
+
   describe('construction and configuration', () => {
     it('instantiates HtmlDocWrapper and exposes container', () => {
       const {
@@ -407,7 +420,7 @@ describe('PositionedHtmlRenderer', () => {
       expect(HtmlDocWrapperMock).toHaveBeenCalledWith(container, {
         width: config.pageSize.width,
         height: config.pageSize.height,
-      });
+      }, undefined);
       expect(renderer.getDoc()).toBe(doc);
       expect(renderer.getHTML()).toBe(container);
     });
@@ -471,10 +484,13 @@ describe('PositionedHtmlRenderer', () => {
       expect(document.head.children).toContain(styleElement);
     });
 
-    it('delegates new page creation and disposal to HtmlDocWrapper', () => {
+    it('plans new pages, draws them through HtmlDocWrapper and delegates disposal', () => {
       const { renderer, doc } = createRenderer();
       (renderer as any).createNewPage();
-      expect(doc.newPage).toHaveBeenCalledTimes(1);
+      expect(renderer.getMeasuredHtmlLayout({ totalPages: 2, maxUsedColumn: 1 }).pageCount).toBe(2);
+
+      drawPlanned(renderer);
+      expect(doc.createPage).toHaveBeenCalledTimes(1);
 
       renderer.dispose();
       expect(doc.dispose).toHaveBeenCalledTimes(1);
@@ -526,6 +542,7 @@ describe('PositionedHtmlRenderer', () => {
       });
 
       (renderer as any).renderParagraphs(layouts);
+      drawPlanned(renderer);
 
       expect(renderLinesSpy).toHaveBeenCalledTimes(2);
       expect(doc.setPage).toHaveBeenNthCalledWith(1, 1);
@@ -553,6 +570,7 @@ describe('PositionedHtmlRenderer', () => {
         positionedParagraph(1, 2),
         positionedParagraph(2, 1),
       ]);
+      drawPlanned(renderer);
 
       expect(doc.setContentFrame).toHaveBeenCalledWith({
         left: 474,
@@ -785,7 +803,7 @@ describe('PositionedHtmlRenderer', () => {
       });
       const style = renderer.getFontConfiguration('chord');
 
-      (renderer as any).drawTextElement({
+      const htmlElement = drawSingleElement(renderer, doc, {
         x: 10,
         y: 20,
         width: 40,
@@ -796,8 +814,6 @@ describe('PositionedHtmlRenderer', () => {
         page: 1,
         column: 1,
       });
-
-      const htmlElement = doc.addElement.mock.calls[0][0] as MockElement;
       expect(htmlElement.className).toContain('chord');
       expect(htmlElement.children.map(({ textContent }) => textContent)).toEqual(['C', 'maj', '7', '/E']);
       expect(htmlElement.children[2].className).toContain('chord-extension');
@@ -868,7 +884,7 @@ describe('PositionedHtmlRenderer', () => {
       });
       const style = renderer.getFontConfiguration('chord');
 
-      (renderer as any).drawTextElement({
+      const htmlElement = drawSingleElement(renderer, doc, {
         x: 10,
         y: 20,
         width: 40,
@@ -879,8 +895,6 @@ describe('PositionedHtmlRenderer', () => {
         page: 1,
         column: 1,
       });
-
-      const htmlElement = doc.addElement.mock.calls[0][0] as MockElement;
       expect(htmlElement.children.map(({ textContent }) => textContent)).toEqual(['C', 'maj', '7']);
       expect(htmlElement.children[1].className).toContain('chord-quality');
       expect(htmlElement.children[1].style).toMatchObject({
@@ -902,11 +916,9 @@ describe('PositionedHtmlRenderer', () => {
       });
       const style = renderer.getFontConfiguration('chord');
 
-      (renderer as any).drawTextElement({
+      const htmlElement = drawSingleElement(renderer, doc, {
         x: 10, y: 20, width: 40, height: 13, content: 'Cm7', type: 'chord', style, page: 1, column: 1,
       });
-
-      const htmlElement = doc.addElement.mock.calls[0][0] as MockElement;
       expect(htmlElement.children[1].style).toMatchObject({
         fontStyle: 'normal',
         fontWeight: 'normal',
@@ -945,11 +957,10 @@ describe('PositionedHtmlRenderer', () => {
       doc.totalPages = 1;
 
       (renderer as any).finalizeRendering();
+      drawPlanned(renderer);
 
-      expect(doc.createPage).toHaveBeenCalled();
-      expect(doc.setPage).toHaveBeenNthCalledWith(1, 1);
-      expect(doc.setPage).toHaveBeenNthCalledWith(2, 2);
-      expect(doc.addElement).toHaveBeenCalledTimes(2);
+      expect(doc.createPage).toHaveBeenCalledTimes(1);
+      expect(doc.totalPages).toBe(2);
     });
   });
 
@@ -978,6 +989,7 @@ describe('PositionedHtmlRenderer', () => {
       };
 
       (renderer as any).renderHeadersAndFooters();
+      drawPlanned(renderer);
 
       const title = doc.addedElements.find(({ element }) => element.textContent === 'Title');
       const line = doc.addedElements.find(({ element }) => element.className === 'test-line');
@@ -1059,10 +1071,12 @@ describe('PositionedHtmlRenderer', () => {
 
       doc.pages = [new MockElement('div'), new MockElement('div')];
       doc.totalPages = 2;
+      (renderer as any).pageCount = 2;
 
       (renderer as any).renderHeadersAndFooters();
+      drawPlanned(renderer);
 
-      expect(doc.eachPage).toHaveBeenCalledTimes(2);
+      expect(doc.setPage).toHaveBeenCalledWith(2);
       expect(doc.addElement).toHaveBeenCalled();
       expect(conditionCalls[0].metadata.page).toBe(1);
       expect(conditionCalls[1].metadata.page).toBe(2);
@@ -1153,6 +1167,7 @@ describe('PositionedHtmlRenderer', () => {
       });
 
       (renderer as any).renderHeadersAndFooters();
+      drawPlanned(renderer);
 
       const headerElement = doc.addedElements[0].element;
       expect(headerElement.textContent).toBe('Styled header');
@@ -1189,6 +1204,7 @@ describe('PositionedHtmlRenderer', () => {
       });
 
       (renderer as any).renderHeadersAndFooters();
+      drawPlanned(renderer);
 
       const lineElement = doc.addedElements[0].element;
       expect(lineElement.className).toBe('test-line');
@@ -1241,9 +1257,10 @@ describe('PositionedHtmlRenderer', () => {
       });
 
       (renderer as any).renderHeadersAndFooters();
+      drawPlanned(renderer);
 
       const badgeElement = doc.addedElements[0].element;
-      expect(badgeElement.classList.contains('measured-html-key-badge')).toBe(true);
+      expect(badgeElement.className.split(' ')).toContain('measured-html-key-badge');
       expect(badgeElement.style.backgroundColor).toBe('#a1312d');
       expect(badgeElement.style.borderRadius).toBe('999px');
       expect(doc.addedElements[0].x).toBe(515);
