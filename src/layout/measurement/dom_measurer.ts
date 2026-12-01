@@ -36,7 +36,7 @@ export class DomMeasurer extends BaseMeasurer {
    * Cleans up the DOM element when no longer needed
    */
   public dispose(): void {
-    if (this.measureElement.parentNode) {
+    if (this.measureElement?.parentNode) {
       this.measureElement.parentNode.removeChild(this.measureElement);
     }
   }

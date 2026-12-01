@@ -113,8 +113,10 @@ export type { PangoRenderer } from './pango/pango_helpers';
 export * from './serialized_types';
 
 export { BaseMeasurer } from './layout/measurement/measurer';
+export type { Measurer, TextDimensions } from './layout/measurement/measurer';
 export { DomMeasurer } from './layout/measurement';
 export { CanvasMeasurer } from './layout/measurement';
+export type { CanvasMeasurerContext, CanvasMeasurerOptions } from './layout/measurement/canvas_measurer';
 export { LayoutEngine } from './layout/engine/layout_engine';
 
 export {
