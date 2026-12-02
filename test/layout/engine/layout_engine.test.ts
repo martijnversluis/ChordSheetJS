@@ -1,3 +1,4 @@
+import ChordLyricsPair from '../../../src/chord_sheet/chord_lyrics_pair';
 import ChordProParser from '../../../src/parser/chord_pro_parser';
 import Item from '../../../src/chord_sheet/item';
 import Line from '../../../src/chord_sheet/line';
@@ -653,6 +654,21 @@ describe('LayoutEngine', () => {
 
       const layouts = engine.computeParagraphLayouts();
       expect(layouts).toHaveLength(3);
+    });
+
+    it('lyrics_only mode draws repeated sections without chords and keeps the first play complete', () => {
+      const { song, config } = createRepeatedSong('Bridge', 'lyrics_only');
+      const engine = new LayoutEngine(song, measurer, config);
+
+      const [first, repeat] = engine.computeParagraphLayouts();
+      const pairs = (layout: ParagraphLayoutResult) => layout.units.flat()
+        .flatMap((line) => line.items)
+        .map(({ item }) => item)
+        .filter((item): item is ChordLyricsPair => item instanceof ChordLyricsPair);
+
+      expect(pairs(first).map((pair) => pair.chords).join('')).toEqual('C');
+      expect(pairs(repeat).map((pair) => pair.chords).join('')).toEqual('');
+      expect(pairs(repeat).map((pair) => pair.lyrics).join('')).toContain('Bridge lyrics');
     });
 
     it('normalizes section labels for caching', () => {
