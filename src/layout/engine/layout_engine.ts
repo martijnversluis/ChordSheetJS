@@ -12,7 +12,7 @@ import Tag from '../../chord_sheet/tag';
 import TitleSeparatorTag from './title_separator_tag';
 import { warn } from '../../utilities';
 import { LayoutConfig, LineLayout, ParagraphLayoutResult } from './types';
-import { calculateTotalHeight, isColumnBreakLayout } from './layout_helpers';
+import { calculateTotalHeight, isColumnBreakLayout, isEmptyLayout } from './layout_helpers';
 import { isComment, isTag, lineHasContents } from '../../template_helpers';
 
 interface ProcessParagraphParams {
@@ -57,6 +57,9 @@ export class LayoutEngine {
   private lineBreaker: LineBreaker;
 
   private sectionCache: Map<string, Paragraph> = new Map<string, Paragraph>();
+
+  /** Repeats of a section that `repeatedSections: 'lyrics_only'` draws without chords */
+  private lyricsOnlyParagraphs = new Set<Paragraph>();
 
   private readonly paragraphs: Paragraph[];
 
@@ -249,7 +252,7 @@ export class LayoutEngine {
         this.handleTitleOnlyMode(params);
         return;
       case 'lyrics_only':
-        params.processedParagraphs.push(params.currentParagraph);
+        this.handleLyricsOnlyMode(params);
         return;
       case 'full':
         this.handleFullMode(params);
@@ -305,14 +308,27 @@ export class LayoutEngine {
   }
 
   private handleFullMode(params: HandleRepeatedSectionParams): void {
-    const { cachedParagraph, currentParagraph, processedParagraphs } = params;
+    params.processedParagraphs.push(this.buildFullModeParagraph(params));
+  }
+
+  /**
+   * Draws a repeat like `full` mode, so a recall without lines of its own still gets the lyrics of the first
+   * play, but without chords.
+   */
+  private handleLyricsOnlyMode(params: HandleRepeatedSectionParams): void {
+    const paragraph = this.buildFullModeParagraph(params);
+    this.lyricsOnlyParagraphs.add(paragraph);
+    params.processedParagraphs.push(paragraph);
+  }
+
+  private buildFullModeParagraph({ cachedParagraph, currentParagraph }: HandleRepeatedSectionParams): Paragraph {
     const mergedParagraph = new Paragraph();
 
     this.buildFullModeLines(currentParagraph, cachedParagraph).forEach((line) => {
       mergedParagraph.addLine(line);
     });
 
-    processedParagraphs.push(mergedParagraph);
+    return mergedParagraph;
   }
 
   private buildFullModeLines(currentParagraph: Paragraph, cachedParagraph: Paragraph): Line[] {
@@ -454,7 +470,8 @@ export class LayoutEngine {
     const lineLayouts = this.computeParagraphLayout(
       paragraph,
       this.config.columnWidth,
-      this.config.displayLyricsOnly,
+      this.config.displayLyricsOnly || this.lyricsOnlyParagraphs.has(paragraph),
+      this.lyricsOnlyParagraphs.has(paragraph),
     );
     const counts = this.computeLineTypeCounts(lineLayouts);
     if (this.shouldSkipParagraphLayout(counts)) {
@@ -595,6 +612,7 @@ export class LayoutEngine {
     paragraph: Paragraph,
     availableWidth: number,
     lyricsOnly = false,
+    dropChordOnlyLines = false,
   ): LineLayout[][] {
     const paragraphLineLayouts: LineLayout[][] = [];
 
@@ -602,7 +620,10 @@ export class LayoutEngine {
       if (lineHasContents(line)) {
         // Delegate to LineBreaker
         const lineLayouts = this.lineBreaker.breakLineIntoLayouts(line, availableWidth, lyricsOnly);
-        paragraphLineLayouts.push(lineLayouts);
+
+        if (!(dropChordOnlyLines && isEmptyLayout(lineLayouts))) {
+          paragraphLineLayouts.push(lineLayouts);
+        }
       }
     });
 
