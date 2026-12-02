@@ -142,4 +142,67 @@ describe('repeatedSections', () => {
       });
     });
   });
+
+  describe('spacing in PdfFormatter', () => {
+    interface DrawnText {
+      text: string;
+      x: number;
+      y: number;
+      width: (text: string) => number;
+    }
+
+    function drawnItems(chordpro: string, repeatedSections: RepeatedSections, options: DrawOptions = {}): DrawnText[] {
+      const formatter = new PdfFormatter({
+        ...options,
+        layout: {
+          chordDiagrams: { enabled: false },
+          sections: { base: { display: { repeatedSections } } },
+        },
+      });
+
+      formatter.format(new ChordProParser().parse(chordpro), StubbedPdfDoc);
+      const doc = formatter.getDocumentWrapper().doc as StubbedPdfDoc;
+
+      return doc.renderedItems
+        .filter((item) => item.type === 'text')
+        .map((item) => {
+          const {
+            text, x, y, fontName, fontStyle, fontSize,
+          } = item as {
+            text: string; x: number; y: number; fontName: string; fontStyle: string; fontSize: number;
+          };
+          const width = (value: string) => {
+            doc.jsPDF.setFont(fontName, fontStyle);
+            doc.jsPDF.setFontSize(fontSize);
+            return doc.jsPDF.getTextWidth(value);
+          };
+          return {
+            text, x, y, width,
+          };
+        });
+    }
+
+    it('puts as much space before a title separator as after it', () => {
+      const items = drawnItems(heredoc`
+        {c: Intro}
+        [D]INTRO_BODY
+
+        {c: Chorus}
+        [A]CHORUS_BODY
+
+        {c: Intro}
+
+        {c: Chorus}`, 'title_only');
+      const index = items.findIndex((item) => item.text === ' > ');
+      const [heading, separator, next] = [items[index - 2], items[index], items[index + 2]];
+
+      const gapBefore = separator.x + separator.width(' ') - (heading.x + heading.width(heading.text));
+      const gapAfter = next.x - (separator.x + separator.width(' >'));
+
+      expect(heading.text).toEqual('Intro');
+      expect(next.text).toEqual('Chorus');
+      // Measuring and drawing fonts differ by a fraction of a point; a missing space would be about 3 points
+      expect(Math.abs(gapBefore - gapAfter)).toBeLessThan(0.5);
+    });
+  });
 });

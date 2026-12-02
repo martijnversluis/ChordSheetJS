@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file */
 import ChordLyricsPair from '../../../src/chord_sheet/chord_lyrics_pair';
 import ChordProParser from '../../../src/parser/chord_pro_parser';
 import Item from '../../../src/chord_sheet/item';
@@ -9,8 +10,8 @@ import Tag from '../../../src/chord_sheet/tag';
 import * as utilities from '../../../src/utilities';
 import { LayoutEngine } from '../../../src/layout/engine/layout_engine';
 import { layoutNeedsTotalPageAwareAutoHeight } from '../../../src/layout/engine/auto_section_height';
+import { BaseMeasurer, Measurer, TextDimensions } from '../../../src/layout/measurement';
 import { LayoutConfig, ParagraphLayoutResult } from '../../../src/layout/engine/types';
-import { Measurer, TextDimensions } from '../../../src/layout/measurement';
 import {
   createChordLyricsPair,
   createLine,
@@ -669,6 +670,41 @@ describe('LayoutEngine', () => {
       expect(pairs(first).map((pair) => pair.chords).join('')).toEqual('C');
       expect(pairs(repeat).map((pair) => pair.chords).join('')).toEqual('');
       expect(pairs(repeat).map((pair) => pair.lyrics).join('')).toContain('Bridge lyrics');
+    });
+
+    it('measures the spaces around a title separator', () => {
+      // Like DomMeasurer and CanvasMeasurer, this measurer wraps text with BaseMeasurer, which drops the spaces
+      class FixedWidthMeasurer extends BaseMeasurer {
+        measureText(text: string): TextDimensions {
+          return { width: text.length * 5, height: 10 };
+        }
+
+        splitTextToSize(text: string, maxWidth: number): string[] {
+          return this.splitTextWithMeasure(text, maxWidth, (value) => value.length * 5);
+        }
+      }
+
+      const song = new ChordProParser().parse([
+        '{c: Intro}',
+        '[D]Intro line',
+        '',
+        '{c: Chorus}',
+        '[A]Chorus line',
+        '',
+        '{c: Intro}',
+        '',
+        '{c: Chorus}',
+      ].join('\n'));
+      const config = createTestConfig({ repeatedSections: 'title_only' });
+      const engine = new LayoutEngine(song, new FixedWidthMeasurer(), config);
+
+      const separators = engine.computeParagraphLayouts()
+        .flatMap((layout) => layout.units.flat())
+        .flatMap((line) => line.items)
+        .filter(({ item }) => item instanceof Tag && item.attributes.__titleSeparator === 'true');
+
+      expect(separators).toHaveLength(1);
+      expect(separators[0].width).toEqual(' > '.length * 5);
     });
 
     it('normalizes section labels for caching', () => {
