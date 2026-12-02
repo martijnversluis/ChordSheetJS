@@ -12,7 +12,7 @@ import Tag from '../../chord_sheet/tag';
 import TitleSeparatorTag from './title_separator_tag';
 import { warn } from '../../utilities';
 import { LayoutConfig, LineLayout, ParagraphLayoutResult } from './types';
-import { calculateTotalHeight, isColumnBreakLayout } from './layout_helpers';
+import { calculateTotalHeight, isColumnBreakLayout, isEmptyLayout } from './layout_helpers';
 import { isComment, isTag, lineHasContents } from '../../template_helpers';
 
 interface ProcessParagraphParams {
@@ -471,6 +471,7 @@ export class LayoutEngine {
       paragraph,
       this.config.columnWidth,
       this.config.displayLyricsOnly || this.lyricsOnlyParagraphs.has(paragraph),
+      this.lyricsOnlyParagraphs.has(paragraph),
     );
     const counts = this.computeLineTypeCounts(lineLayouts);
     if (this.shouldSkipParagraphLayout(counts)) {
@@ -611,6 +612,7 @@ export class LayoutEngine {
     paragraph: Paragraph,
     availableWidth: number,
     lyricsOnly = false,
+    dropChordOnlyLines = false,
   ): LineLayout[][] {
     const paragraphLineLayouts: LineLayout[][] = [];
 
@@ -618,7 +620,10 @@ export class LayoutEngine {
       if (lineHasContents(line)) {
         // Delegate to LineBreaker
         const lineLayouts = this.lineBreaker.breakLineIntoLayouts(line, availableWidth, lyricsOnly);
-        paragraphLineLayouts.push(lineLayouts);
+
+        if (!(dropChordOnlyLines && isEmptyLayout(lineLayouts))) {
+          paragraphLineLayouts.push(lineLayouts);
+        }
       }
     });
 

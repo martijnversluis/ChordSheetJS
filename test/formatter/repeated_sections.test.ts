@@ -204,5 +204,46 @@ describe('repeatedSections', () => {
       // Measuring and drawing fonts differ by a fraction of a point; a missing space would be about 3 points
       expect(Math.abs(gapBefore - gapAfter)).toBeLessThan(0.5);
     });
+
+    function spaceUnderRepeat(repeatedSections: RepeatedSections, options: DrawOptions, chordpro: string): number {
+      const items = drawnItems(chordpro, repeatedSections, options);
+      const headings = items.filter((item) => /^(Intro|Verse)/.test(item.text));
+      const repeat = headings.findIndex((item, index) => index > 0 && item.text === 'Intro');
+      return headings[repeat + 1].y - headings[repeat].y;
+    }
+
+    const lyricsOnly = (options: DrawOptions, chordpro: string) => spaceUnderRepeat('lyrics_only', options, chordpro);
+    const titleOnly = (options: DrawOptions, chordpro: string) => spaceUnderRepeat('title_only', options, chordpro);
+
+    it.each([
+      ['source order', {}, heredoc`
+        {c: Intro}
+        [D] [/][/][/]
+
+        {c: Verse 1}
+        [G]VERSE_BODY
+
+        {c: Intro}
+        [D] [/][/][/]
+
+        {c: Verse 2}
+        [C]SECOND_BODY`],
+      ['mapped order', { renderOrder: 'mapped', repeatPresentation: 'condensed' }, heredoc`
+        {flow: I V1 I V2}
+
+        {c: Intro}
+        [D] [/][/][/]
+
+        {c: Verse 1}
+        [G]VERSE_BODY
+
+        {c: Verse 2}
+        [C]SECOND_BODY`],
+    ] as [string, DrawOptions, string][])(
+      'leaves no blank line under a repeat of chords only in %s',
+      (_order, options, chordpro) => {
+        expect(lyricsOnly(options, chordpro)).toBeCloseTo(titleOnly(options, chordpro), 3);
+      },
+    );
   });
 });
