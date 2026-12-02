@@ -5,7 +5,7 @@ import { MeasuredHtmlLayout } from '../../src/rendering/html/measured_html_layou
 import { computeMeasuredHtmlLayout } from '../../src/formatter/compute_measured_html_layout';
 import { drawMeasuredHtmlLayout } from '../../src/rendering/html/measured_html_drawer';
 import { heredoc } from '../util/utilities';
-import { installFakeDom } from '../util/fake_dom';
+import { FakeElement, fakeTextWidth, installFakeDom } from '../util/fake_dom';
 
 type RepeatedSections = 'full' | 'lyrics_only' | 'title_only' | 'hide';
 
@@ -132,5 +132,114 @@ describe('MeasuredHtmlFormatter repeatedSections', () => {
 
     expect(html.match(/>G</g)).toHaveLength(1);
     expect(html.match(/>VAMP_BODY</g)).toHaveLength(2);
+  });
+
+  describe('heading spacing', () => {
+    const mapped = { renderOrder: 'mapped' as const, repeatPresentation: 'condensed' as const };
+
+    function layOut(chart: string, mode: RepeatedSections, order: object): MeasuredHtmlLayout {
+      const measurer = new DomMeasurer();
+      const layout = computeMeasuredHtmlLayout(new ChordProParser().parse(chart), {
+        measurer,
+        configuration: {
+          pageSize: { width: 800, height: 4000 },
+          ...order,
+          layout: {
+            sections: {
+              global: { paragraphSpacing: 10 },
+              base: { display: { repeatedSections: mode } },
+            },
+          },
+        },
+      });
+      measurer.dispose();
+      return layout;
+    }
+
+    function elementsOf(layout: MeasuredHtmlLayout) {
+      return layout.paragraphs.flatMap((paragraph) => paragraph.groups.flatMap((group) => group.elements));
+    }
+
+    it.each([
+      ['source order', {}, heredoc`
+        {c: Intro}
+        [D]INTRO_BODY
+
+        {c: Chorus}
+        [A]CHORUS_BODY
+
+        {c: Intro}
+
+        {c: Chorus}`],
+      ['mapped order', mapped, heredoc`
+        {flow: I C I C}
+
+        {c: Intro}
+        [D]INTRO_BODY
+
+        {c: Chorus}
+        [A]CHORUS_BODY`],
+    ])('draws as much space before a title separator as after it in %s', (_order, order, chart) => {
+      const container = dom.document.createElement('div');
+      drawMeasuredHtmlLayout(layOut(chart, 'title_only', order), container as any);
+
+      // Read the drawn boxes, so a heading measured in another font than it is drawn in shows up
+      const leaves = (element: FakeElement): FakeElement[] => (
+        element.children.length === 0 ? [element] : element.children.flatMap(leaves)
+      );
+      const drawn = leaves(container).filter((element) => element.textContent !== '');
+      const index = drawn.findIndex((element) => element.textContent === ' > ');
+      const [heading, separator, next] = [drawn[index - 2], drawn[index], drawn[index + 2]];
+      const left = (element: FakeElement) => parseFloat(element.style.left);
+      const width = (text: string) => fakeTextWidth(text, {
+        size: parseFloat(separator.style.fontSize),
+        weight: separator.style.fontWeight,
+      });
+
+      const gapBefore = left(separator) + width(' ') - (left(heading) + heading.getBoundingClientRect().width);
+      const gapAfter = left(next) - (left(separator) + width(' >'));
+
+      expect([heading.textContent, next.textContent]).toEqual(['Intro', 'Chorus']);
+      expect(gapBefore).toBeCloseTo(gapAfter, 3);
+    });
+
+    const chordOnlyCharts: [string, object, string][] = [
+      ['source order', {}, heredoc`
+        {c: Intro}
+        [D] [/][/][/]
+
+        {c: Verse 1}
+        [G]VERSE_BODY
+
+        {c: Intro}
+        [D] [/][/][/]
+
+        {c: Verse 2}
+        [C]SECOND_BODY`],
+      ['mapped order', mapped, heredoc`
+        {flow: I V1 I V2}
+
+        {c: Intro}
+        [D] [/][/][/]
+
+        {c: Verse 1}
+        [G]VERSE_BODY
+
+        {c: Verse 2}
+        [C]SECOND_BODY`],
+    ];
+
+    describe.each(['title_only', 'lyrics_only'] as RepeatedSections[])('with %s', (mode) => {
+      it.each(chordOnlyCharts)('gives a lone heading only its own height in %s', (_order, order, chart) => {
+        const elements = elementsOf(layOut(chart, mode, order));
+        const [firstIntro, firstChord] = elements;
+        const headings = elements.filter((element) => element.type === 'comment');
+        const repeat = headings.findIndex((element, index) => index > 0 && element.content === 'Intro');
+        const headingLineHeight = firstChord.y - firstIntro.y;
+
+        expect(elements.filter((element) => element.type === 'chord' && element.content === 'D')).toHaveLength(1);
+        expect(headings[repeat + 1].y - headings[repeat].y).toBeCloseTo(headingLineHeight + 10, 3);
+      });
+    });
   });
 });
