@@ -3248,10 +3248,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/web@npm:^0.0.367":
-  version: 0.0.367
-  resolution: "@types/web@npm:0.0.367"
-  checksum: 10c0/835619473c9d2d3ffc1698f421ce7f367b17b9418b326aae20313036c737a7eae8c81e6308a3da1d7ea39eae6d12744717f41ac24657d90fda8bf175e20ed9e9
+"@types/web@npm:^0.0.368":
+  version: 0.0.368
+  resolution: "@types/web@npm:0.0.368"
+  checksum: 10c0/83c39718347224cbf92e8c929d003a56eea8df6701ba4b0ed4134dba9edb6f3429ac2d809cf4384083d888a7a9e8cabc63ed48ba1c2d009714a5743c144b43d9
   languageName: node
   linkType: hard
 
@@ -4081,7 +4081,7 @@ __metadata:
     "@types/jest": "npm:^30.0.0"
     "@types/js-levenshtein": "npm:^1"
     "@types/node": "npm:^26.0.0"
-    "@types/web": "npm:^0.0.367"
+    "@types/web": "npm:^0.0.368"
     "@typescript-eslint/utils": "npm:^8.56.1"
     esbuild: "npm:^0.28.0"
     eslint: "npm:^10.0.1"
