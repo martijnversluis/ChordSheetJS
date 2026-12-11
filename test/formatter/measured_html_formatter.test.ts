@@ -26,17 +26,21 @@ jest.mock('../../src/layout/engine', () => {
 });
 
 jest.mock('../../src/layout/measurement', () => ({
+  ...jest.requireActual('../../src/layout/measurement'),
   DomMeasurer: jest.fn(),
 }));
 
-jest.mock('../../src/rendering/html/positioned_html_renderer', () => ({
+jest.mock('../../src/rendering/html/measured_html_drawer', () => ({
+  drawMeasuredHtmlLayout: jest.fn(),
+}));
+
+jest.mock('../../src/rendering/html/html_layout_planner', () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => ({
-    dispose: jest.fn(),
     getContentBottomY: () => 1_000,
     getContentStartY: () => 0,
     getDocumentMetadata: () => ({ dimensions: mockDimensions }),
-    getHTML: () => ({}),
+    getMeasuredHtmlLayout: () => ({}),
     initialize: jest.fn(),
     render: jest.fn(),
     setContentFrame: setContentFrameMock,

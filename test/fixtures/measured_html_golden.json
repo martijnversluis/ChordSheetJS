@@ -1,0 +1,146 @@
+{
+  "kingdomChordPro/singlePage": {
+    "length": 172867,
+    "sha256": "15342f9dd05771cc69841db5cbbd2473318e15221b98c1875cbcf08fe111fabb"
+  },
+  "kingdomChordPro/twoColumnsSeveralPages": {
+    "length": 177440,
+    "sha256": "b4b4a8907d999a103aca48efe40cdbe07bafdb2ec4d6735b9d0d12662b902711"
+  },
+  "kingdomChordPro/fitColumnsAutoHeader": {
+    "length": 176472,
+    "sha256": "f7226836cb7166ce4453bcd66ee2ba5629360523c6c755b11b20e886b66b66aa"
+  },
+  "kingdomChordPro/styled": {
+    "length": 260675,
+    "sha256": "a03ee447b030baa38bed49d417a3846815eb09e8828688d8e8fa0eee146e3dc7"
+  },
+  "kingdomChordPro/lyricsOnly": {
+    "length": 86414,
+    "sha256": "cf0a064e7198aaec7feda21c371973fedbe906c9faf5a7f2df28bbcbbd7f3bce"
+  },
+  "kingdomChordPro/mappedCondensed": {
+    "length": 174870,
+    "sha256": "cc0fe3cc5284ba5968f379d1b787efd79fe3ebf9ba0bae69365fa3cc773609cb"
+  },
+  "kingdomChordsOverWords/singlePage": {
+    "length": 172867,
+    "sha256": "15342f9dd05771cc69841db5cbbd2473318e15221b98c1875cbcf08fe111fabb"
+  },
+  "kingdomChordsOverWords/twoColumnsSeveralPages": {
+    "length": 177440,
+    "sha256": "b4b4a8907d999a103aca48efe40cdbe07bafdb2ec4d6735b9d0d12662b902711"
+  },
+  "kingdomChordsOverWords/fitColumnsAutoHeader": {
+    "length": 176472,
+    "sha256": "f7226836cb7166ce4453bcd66ee2ba5629360523c6c755b11b20e886b66b66aa"
+  },
+  "kingdomChordsOverWords/styled": {
+    "length": 260675,
+    "sha256": "a03ee447b030baa38bed49d417a3846815eb09e8828688d8e8fa0eee146e3dc7"
+  },
+  "kingdomChordsOverWords/lyricsOnly": {
+    "length": 86414,
+    "sha256": "cf0a064e7198aaec7feda21c371973fedbe906c9faf5a7f2df28bbcbbd7f3bce"
+  },
+  "kingdomChordsOverWords/mappedCondensed": {
+    "length": 174870,
+    "sha256": "cc0fe3cc5284ba5968f379d1b787efd79fe3ebf9ba0bae69365fa3cc773609cb"
+  },
+  "ultimateGuitar/singlePage": {
+    "length": 23519,
+    "sha256": "20d4a7917c5ee10f357c2af8957fd460b6a59c817a0da6d674333677daa8d4db"
+  },
+  "ultimateGuitar/twoColumnsSeveralPages": {
+    "length": 23955,
+    "sha256": "0f06d0b74a8297e2f925080c55be7ea72f5013100f459ce8b8c1ab2d4e36c9dc"
+  },
+  "ultimateGuitar/fitColumnsAutoHeader": {
+    "length": 24280,
+    "sha256": "9c8ca4a293f40c9a65c826799aedbede7cc08aa50f0202ed11bf5a32575ad2f8"
+  },
+  "ultimateGuitar/styled": {
+    "length": 27533,
+    "sha256": "0749649af1a575e91b7591ef97bd2566e83ab7281abd1d47e28230f51b9f932b"
+  },
+  "ultimateGuitar/lyricsOnly": {
+    "length": 11659,
+    "sha256": "b38fd6f72397ae5ea29eafd83cbdea76348b1245f6e2295bf788fbc5eb90ed2a"
+  },
+  "ultimateGuitar/mappedCondensed": {
+    "length": 23515,
+    "sha256": "e133fedb5d625593e627a1e72ad0712e0bac11b2914827790664912308fa9add"
+  },
+  "chordProSymbol/singlePage": {
+    "length": 18934,
+    "sha256": "3ea5f8f73cc2d88ed1c4d1ec1e11da29351fbc665886ce87d7c316ba55e48fb4"
+  },
+  "chordProSymbol/twoColumnsSeveralPages": {
+    "length": 19369,
+    "sha256": "3362879785ea7216d186dbd5d485058d4cd46efa64c41ed60d7e680cc33b0c4d"
+  },
+  "chordProSymbol/fitColumnsAutoHeader": {
+    "length": 19079,
+    "sha256": "7b15e36d709035e61d00333fb23454b764e0f30073df89237c3cc5ad1d3c18e7"
+  },
+  "chordProSymbol/styled": {
+    "length": 20959,
+    "sha256": "49a79d3ea181547c77d987525ec76d8f969541d34b312765fc5b52b77989f229"
+  },
+  "chordProSymbol/lyricsOnly": {
+    "length": 11932,
+    "sha256": "9d2f9925fb4dc3fb6d9d4ccb6004c7a2056875c7182a641d8d954c5952382085"
+  },
+  "chordProSymbol/mappedCondensed": {
+    "length": 18933,
+    "sha256": "4bb04da1636f406b002cd24261f378fb348d4e5d0fa0d40222e6b69b87c6ee2d"
+  },
+  "chordProSolfege/singlePage": {
+    "length": 18996,
+    "sha256": "675c1d5294e2a991e5424a7d7511c0be503700303049411421df65a413887994"
+  },
+  "chordProSolfege/twoColumnsSeveralPages": {
+    "length": 19431,
+    "sha256": "7f6851146f3ca43b9145f5e7e6511213a29d29c387ba0e4a2d053b59ef5b26f3"
+  },
+  "chordProSolfege/fitColumnsAutoHeader": {
+    "length": 19140,
+    "sha256": "39f6dadca79daf9c6672314b147e3c5fd9de0f2a19df80f18d4048401f629ccf"
+  },
+  "chordProSolfege/styled": {
+    "length": 20963,
+    "sha256": "9f54e0edb8d310373a6e8941e45b11ac2560d24dccd9a4d9d168615647bcc48e"
+  },
+  "chordProSolfege/lyricsOnly": {
+    "length": 11932,
+    "sha256": "4221d9254c3271c407f78ec3b02d5cbfc42fe6c78c8e5f3fe83e1005de87191a"
+  },
+  "chordProSolfege/mappedCondensed": {
+    "length": 18995,
+    "sha256": "974f46c3ef1f52848a259a1cb29f74810b8ba407f75a7ebad381fd3ebcb4db50"
+  },
+  "longSong/singlePage": {
+    "length": 527721,
+    "sha256": "a3819320b44aa84b5d391a06a7f084c422010f959df7aa0cd55d981964129f56"
+  },
+  "longSong/twoColumnsSeveralPages": {
+    "length": 542179,
+    "sha256": "346193be8ea33bc7e439ee58a7b24e594e2cd82cd8d40097f2b3b45b6df90fec"
+  },
+  "longSong/fitColumnsAutoHeader": {
+    "length": 536877,
+    "sha256": "ac76bebc2f64b75dc844d1086540527245644ba5abf36c5ccb7868ecf7c1fa51"
+  },
+  "longSong/styled": {
+    "length": 798925,
+    "sha256": "4bb301cb57cc07417252fe76a0494200d513b27f1719bac5d816281588b9464c"
+  },
+  "longSong/lyricsOnly": {
+    "length": 266267,
+    "sha256": "6c8bd453464c1a0140c74ddf9410e936c7408081766779f83978b99433f69080"
+  },
+  "longSong/mappedCondensed": {
+    "length": 535116,
+    "sha256": "2376417fa0a1106ada72d67ac008239060e2b6c158921f1a26ae66c166ecc981"
+  }
+}
