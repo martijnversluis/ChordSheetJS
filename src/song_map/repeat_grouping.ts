@@ -23,10 +23,11 @@ function occurrenceRuns(occurrences: SongMapOccurrence[]): SongMapOccurrence[][]
 
 /**
  * Whether the presentation combines the occurrences of a run into one visible section. A section without a
- * delimiter has no label to carry the repeat count, so its occurrences stay expanded.
+ * heading (a section directive or a comment heading) has nothing to show the repeat count, so its occurrences
+ * stay expanded.
  */
 function isCondensed(run: SongMapOccurrence[], presentation: RepeatPresentation): boolean {
-  return presentation === 'condensed' && run.length > 1 && run[0].section.hasDelimiter;
+  return presentation === 'condensed' && run.length > 1 && run[0].section.hasHeading;
 }
 
 /** The label of a section that is performed `count` times in a row, for example `Chorus (2x)` */

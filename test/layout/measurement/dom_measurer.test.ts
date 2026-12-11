@@ -201,6 +201,21 @@ describe('DomMeasurer', () => {
       expect(span.style.fontStyle).toBe('italic');
     });
 
+    it.each([
+      ['bold', undefined, 'bold', 'normal'],
+      ['bolditalic', undefined, 'bold', 'italic'],
+      ['italic', undefined, 'normal', 'italic'],
+      ['bold', 300, 300, 'normal'],
+    ])('measures style %s with weight %s as font-weight %s, font-style %s', (style, weight, fontWeight, fontStyle) => {
+      const measurer = new DomMeasurer();
+
+      measurer.measureText('Test', createFontConfig({ style, ...(weight !== undefined && { weight }) }));
+      const span = getMockSpan();
+
+      expect(span.style.fontWeight).toBe(fontWeight);
+      expect(span.style.fontStyle).toBe(fontStyle);
+    });
+
     it('applies optional font properties', () => {
       const measurer = new DomMeasurer();
       const fontConfig = createFontConfig({
