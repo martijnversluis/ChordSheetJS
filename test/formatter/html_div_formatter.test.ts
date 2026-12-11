@@ -8,7 +8,7 @@ import { stripHTML } from '../../src/template_helpers';
 import { exampleSongSolfege, exampleSongSymbol } from '../fixtures/song';
 
 import {
-  ABC, HtmlDivFormatter, LILYPOND, SVG, TAB, TEXTBLOCK,
+  ABC, ChordProParser, HtmlDivFormatter, LILYPOND, SVG, TAB, TEXTBLOCK,
 } from '../../src';
 
 import {
@@ -1529,6 +1529,19 @@ describe('HtmlDivFormatter', () => {
   });
 
   describe('delegates', () => {
+    it('passes literal ABC notation to the delegate when section attributes omit the colon', () => {
+      const song = new ChordProParser().parse(heredoc`
+        {start_of_abc label="Intro"}
+        [K:C] C D
+        {end_of_abc}
+      `);
+      const abc = jest.fn((notation: string) => notation);
+
+      new HtmlDivFormatter({ delegates: { abc } }).format(song);
+
+      expect(abc).toHaveBeenCalledWith('[K:C] C D');
+    });
+
     [ABC, GRID, LILYPOND, SVG, TAB, TEXTBLOCK].forEach((type) => {
       describe(`for ${type}`, () => {
         it('uses a configured delegate', () => {
