@@ -7284,12 +7284,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prettier@npm:^3.9.10":
-  version: 3.9.10
-  resolution: "prettier@npm:3.9.10"
+"prettier@npm:^3.10.2":
+  version: 3.10.3
+  resolution: "prettier@npm:3.10.3"
   bin:
     prettier: bin/prettier.cjs
-  checksum: 10c0/0b3531593aa6fb36ac6baf629cb058bda472c59a6938774f931fe55283a07c62e6f56e621b043a82d8a3e21fc284c08c34f9e539fc70072635f79b7bae1a1067
+  checksum: 10c0/28437b5b3df06d93413e9e058a831896d1489eb685007ce88305a859127ec756ca59d7a50869b4165b01b7f0d18c334d24976848c2f1a63259b2b94db83fa471
   languageName: node
   linkType: hard
 
@@ -7963,17 +7963,17 @@ __metadata:
   linkType: hard
 
 "ts-pegjs@npm:^4.2.2":
-  version: 4.2.3
-  resolution: "ts-pegjs@npm:4.2.3"
+  version: 4.2.4
+  resolution: "ts-pegjs@npm:4.2.4"
   dependencies:
-    prettier: "npm:^3.9.10"
+    prettier: "npm:^3.10.2"
     synckit: "npm:^0.12.3"
     ts-morph: "npm:^28.0.0"
   peerDependencies:
     peggy: ^3.0.2
   bin:
     tspegjs: dist/cli.mjs
-  checksum: 10c0/af260c5b24f4834035bf6ef01e9289c156f401261b885d78e954bb911402e60d039028a50284efb4d6cc68a82970ba79ccd4a610e9ca2dc30da359f7cc22592b
+  checksum: 10c0/964dfbc6339f831e39769312f3ff041e32af2493ad6e91a7505008081417fc5e5b9167412e259e382e9728bd3bca7b33d0d83fccdf177f68663d8f7dd98c2e64
   languageName: node
   linkType: hard
 
