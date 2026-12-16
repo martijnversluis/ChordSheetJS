@@ -320,7 +320,10 @@ export class ItemProcessor {
       const font = isComment(tag) ? this.config.fonts.comment : this.config.fonts.sectionLabel;
       const columnWidth = this.config.width;
       const tagText = tag.label || tag.value || '';
-      const tagLines = this.measurer.splitTextToSize(tagText, columnWidth, font);
+      // Wrapping drops the spaces around the separator, but the renderers draw them
+      const tagLines = tag.attributes.__titleSeparator === 'true' ?
+        [tagText] :
+        this.measurer.splitTextToSize(tagText, columnWidth, font);
 
       tagLines.forEach((tagLine) => {
         const width = this.measurer.measureTextWidth(tagLine, font);

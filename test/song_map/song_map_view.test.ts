@@ -89,6 +89,31 @@ describe('SongMap', () => {
       expect(entries.map((entry) => entry.displayLabel)).toEqual(['Section 1', 'Section 1']);
     });
 
+    it('combines a section headed by a comment in condensed presentation', () => {
+      const song = parse(heredoc`
+        {flow: C1 C1}
+
+        {comment: Chorus}
+        [C]Chorus line`);
+
+      const entries = song.songMap.view({ repeatPresentation: 'condensed' });
+
+      expect(entries.map(String)).toEqual(['C1 (2x)']);
+      expect(entries.map((entry) => entry.displayLabel)).toEqual(['Chorus (2x)']);
+    });
+
+    it('keeps a section headed by a comment that names no section expanded in condensed presentation', () => {
+      const song = parse(heredoc`
+        {flow: S1 S1}
+
+        {comment: Softly}
+        [G]Loose line`);
+
+      const entries = song.songMap.view({ repeatPresentation: 'condensed' });
+
+      expect(entries.map(String)).toEqual(['S1', 'S1']);
+    });
+
     it('combines a section of which the delimiter shares a line with content', () => {
       const song = parse(heredoc`
         {flow: C1 C1}
