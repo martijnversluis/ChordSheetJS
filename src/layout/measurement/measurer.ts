@@ -38,6 +38,11 @@ export interface Measurer {
    * @returns The lines of text
    */
   splitTextToSize(text: string, maxWidth: number, fontConfig: FontConfiguration): string[];
+
+  /**
+   * Frees what the measurer holds, such as a DOM element. Safe to call more than once.
+   */
+  dispose?(): void;
 }
 
 /**
@@ -55,6 +60,13 @@ export abstract class BaseMeasurer implements Measurer {
   }
 
   abstract splitTextToSize(text: string, maxWidth: number, fontConfig: FontConfiguration): string[];
+
+  /**
+   * Frees what the measurer holds. The base measurer holds nothing.
+   */
+  dispose(): void {
+    // Nothing to free
+  }
 
   protected splitTextWithMeasure(
     text: string,

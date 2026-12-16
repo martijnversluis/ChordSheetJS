@@ -113,16 +113,42 @@ describe('HtmlDocWrapper', () => {
     jest.clearAllMocks();
   });
 
-  it('initialises container, creates first page, and instantiates measurer', () => {
+  it('initialises container and creates first page without making a measurer', () => {
     const wrapper = createWrapper();
 
     expect(container.style.width).toBe('100%');
     expect(container.style.margin).toBe('0 auto');
     expect(container.children).toHaveLength(1);
     expect(wrapper.getCurrentPage()).toBe(container.children[0]);
-    expect(mockDomMeasurer).toHaveBeenCalledTimes(1);
+    expect(mockDomMeasurer).not.toHaveBeenCalled();
     expect(wrapper.totalPages).toBe(1);
     expect(wrapper.currentPage).toBe(1);
+  });
+
+  it('makes one DOM measurer the first time it measures', () => {
+    const wrapper = createWrapper();
+
+    wrapper.getTextWidth('a', fontConfig);
+    wrapper.getTextWidth('b', fontConfig);
+
+    expect(mockDomMeasurer).toHaveBeenCalledTimes(1);
+  });
+
+  it('measures with a given measurer and never disposes it', () => {
+    const given = {
+      measureText: jest.fn(() => ({ width: 7, height: 3 })),
+      measureTextWidth: jest.fn(),
+      measureTextHeight: jest.fn(),
+      splitTextToSize: jest.fn(),
+      dispose: jest.fn(),
+    };
+    const wrapper = new HtmlDocWrapper(container as any, { width: 600, height: 800 }, given);
+
+    expect(wrapper.getTextWidth('a', fontConfig)).toBe(7);
+    wrapper.dispose();
+
+    expect(mockDomMeasurer).not.toHaveBeenCalled();
+    expect(given.dispose).not.toHaveBeenCalled();
   });
 
   it('creates pages with correct class and styles', () => {
@@ -252,8 +278,13 @@ describe('HtmlDocWrapper', () => {
     expect(wrapper.getContainer()).toBe(container);
   });
 
-  it('disposes measurer resources', () => {
+  it('disposes the measurer it made, once', () => {
     const wrapper = createWrapper();
+    wrapper.dispose();
+    expect(measurer.dispose).not.toHaveBeenCalled();
+
+    wrapper.getTextWidth('a', fontConfig);
+    wrapper.dispose();
     wrapper.dispose();
     expect(measurer.dispose).toHaveBeenCalledTimes(1);
   });
