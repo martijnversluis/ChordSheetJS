@@ -365,8 +365,9 @@ class Chord implements ChordProperties {
    * For example, `sus2` becomes `2`, `sus4` becomes `sus`.
    * All suffix normalizations can be found in `src/normalize_mappings/suffix-mapping.txt`.
    *
-   * When the chord is minor, bass notes are normalized off of the relative major
-   * of the root note. For example, `Em/A#` becomes `Em/Bb`.
+   * Bass notes are spelled by their distance from the root. The third of E is G#, so `E/Ab` becomes `E/G#`,
+   * whatever the key is. The type of chord decides between a sharp fourth and a flat fifth: `C/Gb` becomes
+   * `C/F#`, and `Em/A#` becomes `Em/Bb`.
    * @param {Key|string} [key=null] the key to normalize to
    * @param {Object} [options={}] options
    * @param {boolean} [options.normalizeSuffix=true] whether to normalize the chord suffix after transposing
@@ -384,7 +385,7 @@ class Chord implements ChordProperties {
     return this.set({
       suffix,
       root: normalizedRoot,
-      bass: this.bass ? this.bass.normalize().normalizeEnharmonics(normalizedRoot) : null,
+      bass: this.bass ? this.bass.normalize().respellAsBass(normalizedRoot, suffix) : null,
     });
   }
 
@@ -437,10 +438,7 @@ class Chord implements ChordProperties {
   transposeInKey(delta: number, sourceKey: Key, targetKey: Key): Chord {
     const transposed = this.transpose(delta);
     const root = this.transposeRootInKey(transposed.root, sourceKey, targetKey);
-    const bass = transposed.bass && this.bass && this.root && root ?
-      transposed.bass.respellForTransposition(this.bass, this.root, root) :
-      transposed.bass;
-    return transposed.set({ root, bass });
+    return transposed.set({ root, bass: transposed.bass?.respellAsBass(root, this.suffix) || null });
   }
 
   private transposeRootInKey(transposedRoot: Key | null, sourceKey: Key, targetKey: Key): Key | null {
@@ -581,7 +579,7 @@ class Chord implements ChordProperties {
 
   private normalizeConvertedBass(bass: Key | null, root: Key | null): Key | null {
     if (!bass || !root || this.bass?.isNumeric() || this.bass?.isNumeral()) return bass;
-    return bass.normalize().normalizeEnharmonics(root);
+    return bass.normalize().respellAsBass(root, this.suffix);
   }
 
   private finalizeConvertedChord(chord: Chord): Chord {

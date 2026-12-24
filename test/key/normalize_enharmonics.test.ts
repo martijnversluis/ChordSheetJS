@@ -19,7 +19,7 @@ const bassCases = [
   ['D', 'C#/F', 'C#/E#'],
   ['D', 'F#/F', 'F#/E#'],
   ['Gb', 'Eb/B', 'Eb/Cb'],
-  ['Gb', 'Eb/E', 'Eb/Fb'],
+  ['Gb', 'Eb/E', 'Eb/E'],
   ['Cb', 'Cbm/B', 'Cbm/Cb'],
   ['E#', 'E#m/F', 'E#m/E#'],
   ['Fb', 'Fbm/E', 'Fbm/Fb'],

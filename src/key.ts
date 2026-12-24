@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 
 import ENHARMONIC_MAPPING from './normalize_mappings/enharmonic-normalize';
+import { HALF_STEP, bassScaleDegrees } from './bass_spelling';
 import { KEY_BRAND, brandPrototype, hasBrand } from './chord_sheet/object_brand';
 import {
   germanBLookupAccidental,
@@ -466,6 +467,28 @@ class Key implements KeyProperties {
     return this.spellScaleDegree(Key.wrapOrFail(context), scaleDegree, this.type, true);
   }
 
+  /**
+   * Spells the bass of a chord by its distance from the root, whatever its spelling was.
+   * Without a root there is nothing to go by, and numbers and numerals say their distance to the key.
+   * Half a step above the root the name depends on where the bass goes next (F, F#, G or G, Gb, F), so it is kept.
+   */
+  respellAsBass(root: Key | null, suffix: string | null): Key {
+    const isNote = (key: Key) => key.isChordSymbol() || key.isChordSolfege();
+    if (!root || this.explicitAccidental || !isNote(this) || !isNote(root)) return this.clone();
+
+    const semitones = Key.shiftGrade(this.effectiveGrade - root.effectiveGrade);
+    if (semitones === HALF_STEP) return this.clone();
+
+    const context = root.set({ type: this.type, preferredNotation: null }).note;
+    const spelling = bassScaleDegrees(semitones, suffix || '', root.isMinor())
+      .map((degree) => spellPitchForScaleDegree({
+        context, degree, pitchClass: this.effectiveGrade, type: this.type,
+      }))
+      .find((candidate) => candidate !== null);
+
+    return spelling ? this.withContextualSpelling(spelling, this.type) : this.normalizeEnharmonics(root);
+  }
+
   private spellScaleDegree(
     context: Key,
     scaleDegree: number,
@@ -481,6 +504,10 @@ class Key implements KeyProperties {
     });
     if (!spelling) return this.normalizeEnharmonics(context);
 
+    return this.withContextualSpelling(spelling, type, sequenceSpelling);
+  }
+
+  private withContextualSpelling(spelling: string, type: ChordType, sequenceSpelling = false): Key {
     return Key.parseOrFail(spelling).set({
       contextualSpelling: true,
       sequenceSpelling,

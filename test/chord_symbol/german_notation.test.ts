@@ -108,8 +108,8 @@ describe('Chord', () => {
         });
 
         it('normalizes enharmonic bass note for H-rooted minor chord', () => {
-          // Mirrors existing Bm/A# -> Bm/Bb behaviour; H notation should not break the lookup
-          expect(Chord.parse('Hm/A#')?.normalize().toString()).toEqual('Hm/Bb');
+          // Like Bm/Bb -> Bm/A#, the seventh; H notation should not break the lookup
+          expect(Chord.parse('Hm/Bb')?.normalize().toString()).toEqual('Hm/A#');
         });
       });
     });
