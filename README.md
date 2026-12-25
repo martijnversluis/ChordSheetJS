@@ -208,6 +208,36 @@ and precise positioning of chords above lyrics. The layout engine uses measurers
 
 These are used internally by the measurement-based formatters but can also be accessed directly for advanced use cases.
 
+`MeasuredHtmlFormatter` uses a `DomMeasurer` by default. Pass another measurer to use that instead. The formatter
+removes the `DomMeasurer` it made when you call `dispose()`, but never disposes a measurer you pass in.
+
+```javascript
+const formatter = new MeasuredHtmlFormatter(container, { measurer: new CanvasMeasurer() });
+```
+
+#### Lay out in a web worker
+
+`format()` runs in two steps that you can also call on their own: `computeLayout()` measures and places every
+element and returns plain data, and `draw()` turns that data into HTML. The first step needs no DOM when the
+measurer needs none, so you can run it in a web worker with a `CanvasMeasurer`, send the layout to the main thread
+with `postMessage`, and draw it there.
+
+```javascript
+// worker.js
+const font = new FontFace('Roboto', 'url(/fonts/roboto.woff2)');
+self.fonts.add(await font.load());
+
+const measurer = new CanvasMeasurer(); // uses OffscreenCanvas
+const layout = computeMeasuredHtmlLayout(song, { measurer, configuration });
+self.postMessage(layout);
+
+// main.js
+worker.onmessage = ({ data: layout }) => drawMeasuredHtmlLayout(layout, container);
+```
+
+In a worker, load every font into `self.fonts` before you measure. Without it the canvas falls back to another font
+and every width is wrong.
+
 Token fonts are optional and inherit from the final configured chord font. Existing configurations that only set
 `fonts.chord` continue to apply to barlines, instructions, and no-chord markers. Rhythm symbols use the chord font with
 a default weight of `500`; the exact single barline `|` uses the same lighter font role. Optional overrides can be

@@ -1,5 +1,5 @@
-import { DomMeasurer } from '../../layout/measurement';
 import { FontConfiguration } from '../../formatter/configuration';
+import { DomMeasurer, Measurer } from '../../layout/measurement';
 
 declare const document: any;
 declare type HTMLElement = any;
@@ -28,14 +28,23 @@ class HtmlDocWrapper {
 
   pageSize: { width: number; height: number };
 
-  measurer: DomMeasurer;
+  private givenMeasurer: Measurer | null;
 
-  constructor(container: HTMLElement, pageSize: { width: number; height: number }) {
+  private ownMeasurer: DomMeasurer | null = null;
+
+  /**
+   * @param container The element to draw the pages into
+   * @param pageSize The size of each page
+   * @param measurer The measurer for {@link getTextWidth} and friends. Without one the wrapper makes a
+   * {@link DomMeasurer} the first time it measures, and disposes it in {@link dispose}. The wrapper never
+   * disposes a measurer it was given.
+   */
+  constructor(container: HTMLElement, pageSize: { width: number; height: number }, measurer?: Measurer) {
     this.container = container;
     this.container.style.width = '100%';
     this.container.style.margin = '0 auto';
     this.pageSize = pageSize;
-    this.measurer = new DomMeasurer();
+    this.givenMeasurer = measurer || null;
 
     // Create the first page
     this.createPage();
@@ -157,6 +166,12 @@ class HtmlDocWrapper {
     parent.appendChild(element);
   }
 
+  get measurer(): Measurer {
+    if (this.givenMeasurer) return this.givenMeasurer;
+    if (!this.ownMeasurer) this.ownMeasurer = new DomMeasurer();
+    return this.ownMeasurer;
+  }
+
   /**
    * Gets text dimensions using the DOM measurer
    */
@@ -222,8 +237,9 @@ class HtmlDocWrapper {
    * Clean up resources
    */
   dispose(): void {
-    if (this.measurer) {
-      this.measurer.dispose();
+    if (this.ownMeasurer) {
+      this.ownMeasurer.dispose();
+      this.ownMeasurer = null;
     }
   }
 }

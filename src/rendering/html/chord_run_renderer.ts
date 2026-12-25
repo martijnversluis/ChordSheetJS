@@ -24,6 +24,32 @@ function appendRun(htmlElement: HTMLElement, run: ChordTextRun, styler: HtmlElem
   htmlElement.appendChild(span);
 }
 
+/**
+ * Replaces the text of an element with one span per chord run.
+ */
+export function appendChordRuns(htmlElement: HTMLElement, runs: ChordTextRun[], styler: HtmlElementStyler): void {
+  const target = htmlElement;
+  target.textContent = '';
+  runs.forEach((run) => appendRun(target, run, styler));
+}
+
+/**
+ * Splits a chord element into styled runs, or returns null when the chord is drawn as plain text.
+ */
+export function chordRunsFor(
+  element: Pick<PositionedElement, 'type' | 'content' | 'style'>,
+  configuration: Pick<MeasuredHtmlFormatterConfiguration, 'chordRendering'>,
+  useUnicodeModifiers: boolean,
+): ChordTextRun[] | null {
+  if (element.type !== 'chord' || !element.style) return null;
+
+  return buildChordRuns(element.content, {
+    chordFont: element.style,
+    chordRendering: configuration.chordRendering,
+    useUnicodeModifiers,
+  });
+}
+
 export default function renderChordRuns(
   htmlElement: HTMLElement,
   element: PositionedElement,
@@ -31,16 +57,6 @@ export default function renderChordRuns(
   styler: HtmlElementStyler,
   useUnicodeModifiers: boolean,
 ): void {
-  if (element.type !== 'chord' || !element.style) return;
-
-  const runs = buildChordRuns(element.content, {
-    chordFont: element.style,
-    chordRendering: configuration.chordRendering,
-    useUnicodeModifiers,
-  });
-  if (!runs) return;
-
-  const target = htmlElement;
-  target.textContent = '';
-  runs.forEach((run) => appendRun(target, run, styler));
+  const runs = chordRunsFor(element, configuration, useUnicodeModifiers);
+  if (runs) appendChordRuns(htmlElement, runs, styler);
 }
