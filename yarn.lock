@@ -7355,9 +7355,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"puppeteer-core@npm:26.2.0":
-  version: 26.2.0
-  resolution: "puppeteer-core@npm:26.2.0"
+"puppeteer-core@npm:26.3.0":
+  version: 26.3.0
+  resolution: "puppeteer-core@npm:26.3.0"
   dependencies:
     "@puppeteer/browsers": "npm:3.3.3"
     chromium-bidi: "npm:157.0.8090-0"
@@ -7365,23 +7365,23 @@ __metadata:
     typed-query-selector: "npm:^2.12.4"
     webdriver-bidi-protocol: "npm:1.0.2"
     ws: "npm:^8.23.1"
-  checksum: 10c0/7f04a0c5606c067eb319481a65d1db2dc3ce7407508ccd1d756631e0c3e3f16b80a874a9dcf845d51b738bbfd3c866c5a6e2acd78503c2a28440650d98008236
+  checksum: 10c0/53f080003a540c6e71aa91902a1dbf2ace59faef178f360d539538e059cdb37bc25c5d22d33b2a13213f3236aabad417f3b355345e781681e92797f7d7b5ec4d
   languageName: node
   linkType: hard
 
 "puppeteer@npm:^26.0.0":
-  version: 26.2.0
-  resolution: "puppeteer@npm:26.2.0"
+  version: 26.3.0
+  resolution: "puppeteer@npm:26.3.0"
   dependencies:
     "@puppeteer/browsers": "npm:3.3.3"
     chromium-bidi: "npm:157.0.8090-0"
     devtools-protocol: "npm:0.0.1756183"
     lilconfig: "npm:^3.1.5"
-    puppeteer-core: "npm:26.2.0"
+    puppeteer-core: "npm:26.3.0"
     typed-query-selector: "npm:^2.12.4"
   bin:
     puppeteer: lib/puppeteer/node/cli.js
-  checksum: 10c0/0636cc09f57d431238cd5cffd0eaf0f3d68e01a9848a08006e6a6b401a0f525cf55eca7bc710626ed95ec4a72fecb840551e07cb0954e79d5010cb0559830121
+  checksum: 10c0/3fe28e3efd938a21df5df9980a04a1c3a63eb8f94a3198e7aa4381a2156ef9201ae3c4b18907e7d2690e009e801b819217a8147d6e937f0fd0a83abd7f0f48f9
   languageName: node
   linkType: hard
 
