@@ -189,7 +189,8 @@ function publishCanary(release: CanaryRelease): void {
   try {
     writePackageVersion(release.version);
     runChecked('yarn', ['build:release']);
-    runChecked('yarn', ['npm', 'publish', '--tag', PREID]);
+    // --ignore-scripts: `prepare` would rebuild lib/ without --release
+    runChecked('npm', ['publish', '--tag', PREID, '--ignore-scripts']);
     console.log(`Published ${release.packageName}@${release.version} with dist-tag ${PREID}.`);
   } finally {
     runChecked('git', ['restore', '--worktree', '--', '.']);
