@@ -133,6 +133,8 @@ class Line {
       .filter((item) => item !== null) as Item[];
 
     clonedLine.type = this.type;
+    clonedLine.key = this.key;
+    clonedLine.transposeKey = this.transposeKey;
     return clonedLine;
   }
 
