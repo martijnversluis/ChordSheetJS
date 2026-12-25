@@ -126,6 +126,24 @@ export function applySoftLineBreaks(lyrics: string): SerializedChordLyricsPair[]
   ) as SerializedChordLyricsPair[];
 }
 
+export function breakAnnotationLyricsPairOnSoftLineBreak(
+  annotation: string,
+  lyrics: string,
+): (SerializedChordLyricsPair | SerializedSoftLineBreak)[] {
+  const [first, ...rest] =
+    applySoftLineBreaks(lyrics) as (SerializedChordLyricsPair | SerializedSoftLineBreak)[];
+
+  if (!first || first.type === 'softLineBreak') {
+    const pair: SerializedChordLyricsPair = {
+      type: 'chordLyricsPair', chords: '', annotation, lyrics: '',
+    };
+
+    return [pair, ...(first ? [first] : []), ...rest];
+  }
+
+  return [{ ...first, annotation }, ...rest];
+}
+
 export function breakChordLyricsPairOnSoftLineBreak(
   chords: string,
   lyrics: string,

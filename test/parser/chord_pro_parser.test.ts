@@ -409,6 +409,20 @@ This part is [G]key
     expect(song.title).toEqual('my {title}');
   });
 
+  it('unescapes special characters on a lyrics line without chords', () => {
+    const song = new ChordProParser().parse('x \\[y\\] z');
+    const pair = song.lines[0].items[0] as ChordLyricsPair;
+
+    expect(pair.lyrics).toEqual('x [y] z');
+  });
+
+  it('unescapes special characters after an annotation', () => {
+    const song = new ChordProParser().parse('[*Riff]x \\[y\\] z');
+    const pair = song.lines[0].items[0] as ChordLyricsPair;
+
+    expect(pair.lyrics).toEqual('x [y] z');
+  });
+
   it('allows conditional directives', () => {
     const chordSheet = '{title-guitar: Guitar song}';
     const song = new ChordProParser().parse(chordSheet);
@@ -947,6 +961,19 @@ Let it [Am]be
     expect(items[0]).toBeChordLyricsPair('A', '');
     expect(items[1]).toBeSoftLineBreak();
     expect(items[2]).toBeChordLyricsPair('B', 'bar');
+  });
+
+  it('parses soft line breaks after an annotation', () => {
+    const chordSheet = String.raw`[*Riff]a\ b`;
+    const parser = new ChordProParser();
+    const song = parser.parse(chordSheet, { softLineBreaks: true });
+
+    const [first, softLineBreak, last] = song.lines[0].items as ChordLyricsPair[];
+
+    expect(first.annotation).toEqual('Riff');
+    expect(first.lyrics).toEqual('a');
+    expect(softLineBreak).toBeSoftLineBreak();
+    expect(last).toBeChordLyricsPair('', 'b');
   });
 
   it('does not parse soft line breaks when disabled', () => {

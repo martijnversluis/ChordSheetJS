@@ -57,6 +57,7 @@ import {
 import {
   NUMBER, NUMERAL, NullableChordStyle, SOLFEGE, SYMBOL,
 } from '../constants';
+import { escapeLyrics, escapeTagValue } from './chord_pro_escaping';
 import { longTagName, shortTagName } from '../chord_sheet/tag';
 
 const NON_METADATA_HEADER_DIRECTIVES = [
@@ -170,7 +171,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
       const tag = line.items[0] as Tag;
 
       if (!tag.isStandardOrCustomMetaTag(additionalMetadataDirectives)) {
-        return `{meta: ${tag.originalName} ${this.formatTagValue(tag.value, metadata)}}`;
+        return `{meta: ${tag.originalName} ${this.formatTagValue(tag.value, metadata, tag.expression)}}`;
       }
       return this.formatTag(tag, metadata);
     });
@@ -293,7 +294,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
     }
 
     if (tag.hasValue()) {
-      return `{${directiveName}: ${this.formatTagValue(tag.value, metadata)}}`;
+      return `{${directiveName}: ${this.formatTagValue(tag.value, metadata, tag.expression)}}`;
     }
 
     return `{${directiveName}}`;
@@ -322,7 +323,21 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
       directiveNameNormalization.default || 'none';
   }
 
-  formatTagValue(value: string, metadata: Metadata): string {
+  formatTagValue(value: string, metadata: Metadata, expression = parseMetaValue(value)): string {
+    if (this.configuration.evaluate) {
+      return escapeTagValue(this.evaluateTagValue(value, metadata));
+    }
+
+    if (!expression) {
+      return escapeTagValue(value);
+    }
+
+    return expression.expressions
+      .map((part) => (part instanceof Literal ? escapeTagValue(part.string) : this.formatExpression(part)))
+      .join('');
+  }
+
+  private evaluateTagValue(value: string, metadata: Metadata): string {
     if (!this.configuration.evaluate) {
       return value;
     }
@@ -338,7 +353,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
       return '';
     }
 
-    return keys.map((key) => `${key}="${this.formatTagValue(tag.attributes[key], metadata)}"`).join(' ');
+    return keys.map((key) => `${key}="${this.evaluateTagValue(tag.attributes[key], metadata)}"`).join(' ');
   }
 
   formatChordLyricsPair(chordLyricsPair: ChordLyricsPair, line: Line, song: Song): string {
@@ -393,7 +408,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
   }
 
   formatChordLyricsPairLyrics(chordLyricsPair: ChordLyricsPair): string {
-    return chordLyricsPair.lyrics || '';
+    return escapeLyrics(chordLyricsPair.lyrics || '');
   }
 
   formatComment(comment: Comment): string {
