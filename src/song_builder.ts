@@ -1,5 +1,6 @@
 import FontStack from './chord_sheet/font_stack';
 import Item from './chord_sheet/item';
+import Key from './key';
 import Metadata from './chord_sheet/metadata';
 import ParserWarning from './parser/parser_warning';
 import Song from './chord_sheet/song';
@@ -116,12 +117,21 @@ class SongBuilder {
     if (tag.name === TRANSPOSE) {
       this.transposeKey = tag.value;
     } else if (tag.name === KEY || tag.name === NEW_KEY) {
-      this.currentKey = tag.value;
+      this.applyKeyTag(tag);
     } else if (tag.isSectionDelimiter()) {
       this.setSectionTypeFromTag(tag);
     } else if (tag.isInlineFontTag()) {
       this.fontStack.applyTag(tag);
     }
+  }
+
+  private applyKeyTag(tag: Tag) {
+    if (tag.selector) return;
+
+    const metadata = this.song.getMetadata();
+    const key = tag.expression?.evaluate(metadata, metadata.separator) ?? tag.value;
+
+    if (Key.parse(key)) this.currentKey = key;
   }
 
   private applyTagOnLine(tag: Tag) {
