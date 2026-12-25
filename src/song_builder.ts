@@ -62,7 +62,7 @@ class SongBuilder {
     }
 
     this.setCurrentProperties(this.sectionType, this.selector, this.selectorIsNegated);
-    this.currentLine.transposeKey = this.transposeKey ?? this.currentKey;
+    this.currentLine.transposeKey = this.transposeKey;
     this.currentLine.key = this.currentKey || this.song.getMetadata().getSingle(KEY);
     this.currentLine.lineNumber = this.lines.length - 1;
     return this.currentLine;
@@ -115,7 +115,7 @@ class SongBuilder {
   private applyTagOnSong(tag: Tag) {
     if (tag.name === TRANSPOSE) {
       this.transposeKey = tag.value;
-    } else if (tag.name === NEW_KEY) {
+    } else if (tag.name === KEY || tag.name === NEW_KEY) {
       this.currentKey = tag.value;
     } else if (tag.isSectionDelimiter()) {
       this.setSectionTypeFromTag(tag);
