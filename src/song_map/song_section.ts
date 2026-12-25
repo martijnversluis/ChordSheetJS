@@ -1,5 +1,6 @@
 import Line from '../chord_sheet/line';
 import Tag from '../chord_sheet/tag';
+import commentHeading from './comment_heading';
 
 import { NONE } from '../constants';
 
@@ -63,6 +64,18 @@ class SongSection {
   /** Whether the section is delimited by section directives, which can carry a repeat label */
   get hasDelimiter(): boolean {
     return this.lines.some(startsSection);
+  }
+
+  /** Whether the section starts with a comment heading, such as `{comment: Chorus}` */
+  get hasCommentHeading(): boolean {
+    return this.lines.length > 0 && commentHeading(this.lines[0]) !== null;
+  }
+
+  /**
+   * Whether the section has a heading that can show a repeat count: a section directive or a comment heading
+   */
+  get hasHeading(): boolean {
+    return this.hasDelimiter || this.hasCommentHeading;
   }
 
   /** The label to display, falling back to the section type and ordinal */

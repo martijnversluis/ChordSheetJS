@@ -1,4 +1,5 @@
 import { FontConfiguration } from '../../formatter/configuration';
+import { cssFontWeightAndStyle } from './css_font';
 import { BaseMeasurer, TextDimensions } from './measurer';
 
 declare const document: any;
@@ -48,8 +49,6 @@ export class DomMeasurer extends BaseMeasurer {
     const {
       name,
       size,
-      weight = 'normal',
-      style = 'normal',
       lineHeight = 1,
       textTransform = 'none',
       textDecoration = 'none',
@@ -59,8 +58,7 @@ export class DomMeasurer extends BaseMeasurer {
     Object.assign(this.measureElement.style, {
       fontFamily: name,
       fontSize: `${size}px`,
-      fontWeight: weight,
-      fontStyle: style,
+      ...cssFontWeightAndStyle(fontConfig),
       lineHeight,
       textTransform,
       textDecoration,
