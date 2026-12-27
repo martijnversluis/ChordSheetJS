@@ -121,6 +121,11 @@ class ChordSheetSerializer {
       serializedTag.chordDefinition = this.serializeChordDefinition(tag.chordDefinition);
     }
 
+    if (tag.selector) {
+      serializedTag.selector = tag.selector;
+      serializedTag.isNegated = tag.isNegated;
+    }
+
     return serializedTag;
   }
 
