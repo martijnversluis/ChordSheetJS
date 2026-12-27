@@ -29,7 +29,7 @@ import { testSelector } from '../helpers';
 import {
   ABC, Accidental, LILYPOND, SVG, TEXTBLOCK,
 } from '../constants';
-import { CAPO, KEY } from './tags';
+import { CAPO, KEY, NEW_KEY } from './tags';
 import { RenderOrder, RepeatPresentation } from '../song_map/presentation';
 import { configurationProviders, staticProviders } from './standard_metadata_providers';
 import { deprecate, filterObject } from '../utilities';
@@ -355,6 +355,18 @@ class Song extends MetadataAccessors {
     this.lines = [...lines.slice(0, index), ...linesToInsert, ...lines.slice(index)];
   }
 
+  private static keyFromItem(item: Item): Key | null {
+    if (!(item instanceof Tag)) return null;
+    if (item.name === KEY) return Key.wrapOrFail(item.value);
+
+    return item.name === NEW_KEY ? Key.parse(item.value) : null;
+  }
+
+  private static transposeKey(key: Key, delta: number, accidental: Accidental | null): Key {
+    const transposedKey = key.transpose(delta).normalize();
+    return accidental ? transposedKey.preferAccidental(accidental) : transposedKey;
+  }
+
   /**
    * Transposes the song by the specified delta. It will:
    * - transpose all chords, see: {@link Chord#transpose}
@@ -374,11 +386,11 @@ class Song extends MetadataAccessors {
     let transposedKey: Key | null = null;
     const chordContext = ChordTranspositionContext.forSong(this);
     const transposedSong = this.mapItems((item) => {
-      if (item instanceof Tag && item.name === KEY) {
-        sourceKey = Key.wrapOrFail(item.value);
-        transposedKey = sourceKey.transpose(delta).normalize();
-        if (accidental) transposedKey = transposedKey.preferAccidental(accidental);
-        return item.set({ value: transposedKey.toString() });
+      const key = Song.keyFromItem(item);
+      if (key) {
+        sourceKey = key;
+        transposedKey = Song.transposeKey(key, delta, accidental);
+        return (item as Tag).set({ value: transposedKey.toString() });
       }
       if (item instanceof ChordLyricsPair) {
         return chordContext.transpose(item, delta, sourceKey, transposedKey, normalizeChordSuffix, accidental);
