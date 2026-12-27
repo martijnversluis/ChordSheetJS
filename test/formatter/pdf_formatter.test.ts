@@ -159,7 +159,7 @@ describe('PdfFormatter', () => {
     expect(doc).toHaveText('let it ', 169, 144);
     expect(doc).toHaveText('C', 191, 133);
     expect(doc).toHaveText('be', 191, 144);
-    expect(doc).toHaveText('C', 45, 158);
+    expect(doc).toHaveText('D', 45, 158);
     expect(doc).toHaveText('Whisper ', 45, 169);
     expect(doc).toHaveText('words of ', 84, 169);
 

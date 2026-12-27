@@ -328,7 +328,7 @@ Textblock line 2`;
       C
       Hi
       nk: G
-      D
+      G
       There`;
 
     const song = new ChordProParser().parse(chordpro);

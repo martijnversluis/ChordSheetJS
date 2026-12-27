@@ -73,14 +73,24 @@ class ChordRenderer {
     return callChain<Chord>(
       chord,
       [
-        (c: Chord) => c.transpose(this.effectiveTransposeDistance),
-        (c: Chord) => (this.accidental ? c.preferAccidental(this.accidental) : c),
+        (c: Chord) => this.transposeChord(c),
         (c: Chord) => (
           this.normalizeChords ? c.normalize(this.effectiveKey, { normalizeSuffix: this.normalizeChordSuffix }) : c
         ),
         (c: Chord) => this.changeChordType(c),
       ],
     ).toString({ useUnicodeModifier: this.useUnicodeModifier });
+  }
+
+  private transposeChord(chord: Chord): Chord {
+    const distance = this.effectiveTransposeDistance;
+
+    if (this.renderKey && this.contextKey && this.effectiveKey && this.hasLocalKey && distance !== 0) {
+      return chord.transposeInKey(distance, this.contextKey, this.effectiveKey);
+    }
+
+    const transposed = chord.transpose(distance);
+    return this.accidental ? transposed.preferAccidental(this.accidental) : transposed;
   }
 
   private changeChordType(chord: Chord): Chord {
@@ -99,11 +109,12 @@ class ChordRenderer {
   }
 
   private get accidental() {
-    return this.renderKey?.accidental || this.contextKey?.accidental || null;
+    const renderKey = this.hasLocalKey ? null : this.renderKey;
+    return renderKey?.accidental || this.contextKey?.accidental || null;
   }
 
   private get effectiveKey() {
-    if (this.renderKey) {
+    if (this.renderKey && !this.hasLocalKey) {
       return this.renderKey;
     }
 
@@ -111,7 +122,11 @@ class ChordRenderer {
       return null;
     }
 
-    return this.contextKey.transpose(this.effectiveTransposeDistance);
+    return this.contextKey.transpose(this.effectiveTransposeDistance).normalize();
+  }
+
+  private get hasLocalKey() {
+    return !!this.songKey && !!this.contextKey && !this.contextKey.equals(this.songKey);
   }
 
   private get effectiveTransposeDistance() {
