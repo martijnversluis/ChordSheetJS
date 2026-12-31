@@ -11,6 +11,7 @@ interface MockTextMetrics {
 
 interface MockCanvasRenderingContext2D {
   font: string;
+  fontKerning: string;
   letterSpacing: string;
   measureText: jest.Mock<MockTextMetrics, [string]>;
 }
@@ -40,18 +41,18 @@ let shouldReturnContext: boolean;
 
 const computeCharWidth = (char: string): number => (char === ' ' ? SPACE_WIDTH : CHAR_WIDTH);
 
-const computeTextWidth = (text: string, letterSpacing = 'normal'): number => {
+const computeTextWidth = (text: string, letterSpacing = '0px'): number => {
   if (!text) return 0;
-  const spacingValue = letterSpacing !== 'normal' ? parseFloat(letterSpacing) || 0 : 0;
+  const spacingValue = parseFloat(letterSpacing) || 0;
   const characters = Array.from(text);
   const baseWidth = characters.reduce((acc, char) => acc + computeCharWidth(char), 0);
-  const spacingWidth = characters.length > 1 ? spacingValue * (characters.length - 1) : 0;
-  return baseWidth + spacingWidth;
+  return baseWidth + spacingValue * characters.length;
 };
 
 const createMockContext = (): MockCanvasRenderingContext2D => ({
   font: '',
-  letterSpacing: 'normal',
+  fontKerning: 'auto',
+  letterSpacing: '0px',
   measureText: jest.fn((text: string) => {
     const width = computeTextWidth(text, mockContext.letterSpacing);
     if (metricsMode === 'font') {
@@ -89,7 +90,9 @@ const createFontConfig = (overrides: Partial<FontConfiguration> = {}): FontConfi
 const getMockContext = (): MockCanvasRenderingContext2D => mockContext;
 
 describe('CanvasMeasurer', () => {
-  const prevDoc = (global as any).document;
+  const globalAny = globalThis as any;
+  const prevDoc = globalAny.document;
+  const prevOffscreenCanvas = globalAny.OffscreenCanvas;
 
   beforeEach(() => {
     metricsMode = 'font';
@@ -111,26 +114,77 @@ describe('CanvasMeasurer', () => {
         return mockCanvasElement;
       }),
     };
-    (global as unknown as { document: MockDocument }).document = mockDocument;
+    globalAny.document = mockDocument;
+    delete globalAny.OffscreenCanvas;
   });
 
   afterAll(() => {
     if (prevDoc === undefined) {
-      delete (global as any).document;
+      delete globalAny.document;
     } else {
-      (global as any).document = prevDoc;
+      globalAny.document = prevDoc;
+    }
+    if (prevOffscreenCanvas === undefined) {
+      delete globalAny.OffscreenCanvas;
+    } else {
+      globalAny.OffscreenCanvas = prevOffscreenCanvas;
     }
   });
 
   describe('constructor', () => {
-    it('creates canvas element and gets 2D context', () => {
+    it('uses the context it is given', () => {
+      const offscreen = jest.fn();
+      globalAny.OffscreenCanvas = offscreen;
+
+      const measurer = new CanvasMeasurer({ context: mockContext as any });
+      measurer.measureText('Hi', createFontConfig());
+
+      expect(offscreen).not.toHaveBeenCalled();
+      expect(mockDocument.createElement).not.toHaveBeenCalled();
+      expect(mockContext.measureText).toHaveBeenCalledWith('Hi');
+    });
+
+    it('prefers OffscreenCanvas over a canvas element', () => {
+      const getContext = jest.fn(() => mockContext);
+      const offscreen = jest.fn(() => ({ getContext }));
+      globalAny.OffscreenCanvas = offscreen;
+
+      // eslint-disable-next-line no-new
+      new CanvasMeasurer();
+
+      expect(offscreen).toHaveBeenCalledWith(1, 1);
+      expect(getContext).toHaveBeenCalledWith('2d');
+      expect(mockDocument.createElement).not.toHaveBeenCalled();
+    });
+
+    it('works without document when OffscreenCanvas exists', () => {
+      delete globalAny.document;
+      globalAny.OffscreenCanvas = jest.fn(() => ({ getContext: () => mockContext }));
+
+      expect(new CanvasMeasurer().measureTextWidth('Hello', createFontConfig())).toBe(computeTextWidth('Hello'));
+    });
+
+    it('falls back to a canvas element without OffscreenCanvas', () => {
       const measurer = new CanvasMeasurer();
       expect(measurer).toBeInstanceOf(CanvasMeasurer);
       expect(mockDocument.createElement).toHaveBeenCalledWith('canvas');
       expect(mockCanvasElement.getContext).toHaveBeenCalledWith('2d');
     });
 
-    it('throws error when 2D context is not available', () => {
+    it('throws a clear error without OffscreenCanvas and document', () => {
+      delete globalAny.document;
+
+      expect(() => new CanvasMeasurer()).toThrow('Canvas 2D context not available');
+    });
+
+    it('turns kerning on, like HTML text', () => {
+      // eslint-disable-next-line no-new
+      new CanvasMeasurer();
+
+      expect(getMockContext().fontKerning).toBe('normal');
+    });
+
+    it('throws an error when the 2D context is not available', () => {
       shouldReturnContext = false;
       mockCanvasElement = createMockCanvasElement();
       (mockDocument.createElement as jest.Mock).mockImplementation(() => mockCanvasElement);
@@ -139,153 +193,193 @@ describe('CanvasMeasurer', () => {
     });
   });
 
-  describe('measureText', () => {
-    it('measures text width and height correctly', () => {
+  describe('dispose', () => {
+    it('can be called more than once', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
 
-      const result = measurer.measureText('Hello', fontConfig);
-
-      expect(result.width).toBe(computeTextWidth('Hello'));
-      expect(result.height).toBe(metricsValues.fontAscent + metricsValues.fontDescent);
+      expect(() => {
+        measurer.dispose();
+        measurer.dispose();
+      }).not.toThrow();
     });
 
-    it('handles empty string', () => {
+    it('refuses to measure afterwards', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
+      measurer.dispose();
 
-      const result = measurer.measureText('', fontConfig);
+      expect(() => measurer.measureText('Hi', createFontConfig())).toThrow('disposed');
+    });
+  });
 
-      expect(result.width).toBe(0);
-      expect(result.height).toBe(metricsValues.fontAscent + metricsValues.fontDescent);
+  describe('measureText', () => {
+    it('measures width and takes the height from the line height', () => {
+      const measurer = new CanvasMeasurer();
+
+      const result = measurer.measureText('Hello', createFontConfig({ size: 12, lineHeight: 1.5 }));
+
+      expect(result.width).toBe(computeTextWidth('Hello'));
+      expect(result.height).toBe(18);
+    });
+
+    it('uses a line height of 1 when none is set, like DomMeasurer', () => {
+      const measurer = new CanvasMeasurer();
+
+      expect(measurer.measureText('Hello', createFontConfig({ size: 12 })).height).toBe(12);
+    });
+
+    it('ignores the font bounding box', () => {
+      const measurer = new CanvasMeasurer();
+      metricsValues = {
+        fontAscent: 30, fontDescent: 30, actualAscent: 9, actualDescent: 2,
+      };
+
+      expect(measurer.measureText('Test', createFontConfig({ size: 10 })).height).toBe(10);
+    });
+
+    it('measures nothing for an empty string', () => {
+      const measurer = new CanvasMeasurer();
+
+      expect(measurer.measureText('', createFontConfig())).toEqual({ width: 0, height: 0 });
+    });
+
+    it('measures each line of text with line breaks', () => {
+      const measurer = new CanvasMeasurer();
+
+      const result = measurer.measureText('Hi\nHello', createFontConfig({ size: 10 }));
+
+      expect(result.width).toBe(computeTextWidth('Hello'));
+      expect(result.height).toBe(20);
     });
 
     it('applies font configuration to context', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig({
+
+      measurer.measureText('Test', createFontConfig({
         name: 'Times',
         size: 18,
         style: 'italic',
         weight: 'bold',
-      });
-
-      measurer.measureText('Test', fontConfig);
+      }));
 
       expect(getMockContext().font).toBe('italic bold 18px Times');
     });
 
-    it('applies letter spacing when provided', () => {
+    it('reads a bold style as the weight, the way the HTML is drawn', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig({ letterSpacing: '2px' });
 
-      measurer.measureText('Test', fontConfig);
+      measurer.measureText('Test', createFontConfig({ style: 'bold' }));
+      expect(getMockContext().font).toBe('normal bold 12px Helvetica');
+
+      measurer.measureText('Test', createFontConfig({ style: 'bolditalic' }));
+      expect(getMockContext().font).toBe('italic bold 12px Helvetica');
+
+      measurer.measureText('Test', createFontConfig({ style: 'bold', weight: 700 }));
+      expect(getMockContext().font).toBe('normal 700 12px Helvetica');
+    });
+
+    it('quotes a single family name with spaces', () => {
+      const measurer = new CanvasMeasurer();
+
+      measurer.measureText('Test', createFontConfig({ name: 'Open Sans' }));
+
+      expect(getMockContext().font).toBe('normal normal 12px "Open Sans"');
+    });
+
+    it('leaves a font list as it is', () => {
+      const measurer = new CanvasMeasurer();
+
+      measurer.measureText('Test', createFontConfig({ name: 'Open Sans, Arial, sans-serif' }));
+
+      expect(getMockContext().font).toBe('normal normal 12px Open Sans, Arial, sans-serif');
+    });
+
+    it.each([
+      ['uppercase', 'hello world', 'HELLO WORLD'],
+      ['lowercase', 'Hello World', 'hello world'],
+      ['capitalize', 'hello big world', 'Hello Big World'],
+      ['none', 'Hello', 'Hello'],
+    ])('applies textTransform %s before measuring', (textTransform, text, measured) => {
+      const measurer = new CanvasMeasurer();
+
+      measurer.measureText(text, createFontConfig({ textTransform }));
+
+      expect(mockContext.measureText).toHaveBeenCalledWith(measured);
+    });
+
+    it('sets letter spacing on a context that supports it', () => {
+      const measurer = new CanvasMeasurer();
+
+      const { width } = measurer.measureText('Test', createFontConfig({ letterSpacing: '2px' }));
+
+      expect(getMockContext().letterSpacing).toBe('2px');
+      expect(width).toBe(computeTextWidth('Test') + 8);
+    });
+
+    it('turns em letter spacing into px', () => {
+      const measurer = new CanvasMeasurer();
+
+      measurer.measureText('Test', createFontConfig({ size: 20, letterSpacing: '0.1em' }));
 
       expect(getMockContext().letterSpacing).toBe('2px');
     });
 
-    it('uses fontBoundingBox metrics when available', () => {
+    it('resets letter spacing for a font without it', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
 
-      metricsValues = {
-        fontAscent: 12,
-        fontDescent: 4,
-        actualAscent: 9,
-        actualDescent: 2,
-      };
+      measurer.measureText('Test', createFontConfig({ letterSpacing: '2px' }));
+      const { width } = measurer.measureText('Test', createFontConfig());
 
-      const result = measurer.measureText('Test', fontConfig);
-
-      expect(result.height).toBe(16);
+      expect(getMockContext().letterSpacing).toBe('0px');
+      expect(width).toBe(computeTextWidth('Test'));
     });
 
-    it('falls back to actualBoundingBox metrics', () => {
-      const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
-
-      metricsMode = 'actual';
-      metricsValues = {
-        fontAscent: 0,
-        fontDescent: 0,
-        actualAscent: 9,
-        actualDescent: 2,
+    it('adds spacing for each character when the context has no letterSpacing', () => {
+      const context = {
+        font: '',
+        measureText: jest.fn((text: string) => ({ width: computeTextWidth(text) })),
       };
+      const measurer = new CanvasMeasurer({ context: context as any });
 
-      const result = measurer.measureText('Test', fontConfig);
+      const { width } = measurer.measureText('Test', createFontConfig({ letterSpacing: '1.5px' }));
 
-      expect(result.height).toBe(11);
-    });
-
-    it('falls back to font size approximation', () => {
-      const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig({ size: 12 });
-
-      metricsMode = 'fallback';
-
-      const result = measurer.measureText('Test', fontConfig);
-
-      expect(result.height).toBeCloseTo(14.4);
+      expect(width).toBe(computeTextWidth('Test') + 6);
+      expect('letterSpacing' in context).toBe(false);
     });
 
     it('handles special characters with diacritics', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
 
-      const result = measurer.measureText('Ñoño', fontConfig);
-
-      expect(result.width).toBe(computeTextWidth('Ñoño'));
-      expect(result.height).toBe(metricsValues.fontAscent + metricsValues.fontDescent);
+      expect(measurer.measureText('Ñoño', createFontConfig()).width).toBe(computeTextWidth('Ñoño'));
     });
 
     it('handles unicode characters', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
 
-      const result = measurer.measureText('日本語', fontConfig);
-
-      expect(result.width).toBe(computeTextWidth('日本語'));
-      expect(result.height).toBe(metricsValues.fontAscent + metricsValues.fontDescent);
+      expect(measurer.measureText('日本語', createFontConfig()).width).toBe(computeTextWidth('日本語'));
     });
   });
 
   describe('measureTextWidth', () => {
     it('returns width from measureText', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
 
-      const width = measurer.measureTextWidth('Hello', fontConfig);
-
-      expect(width).toBe(computeTextWidth('Hello'));
+      expect(measurer.measureTextWidth('Hello', createFontConfig())).toBe(computeTextWidth('Hello'));
     });
 
     it('handles empty string', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
 
-      const width = measurer.measureTextWidth('', fontConfig);
-
-      expect(width).toBe(0);
+      expect(measurer.measureTextWidth('', createFontConfig())).toBe(0);
     });
   });
 
   describe('measureTextHeight', () => {
-    it('returns height from measureText', () => {
+    it('is the same for every text in one font', () => {
       const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
+      const fontConfig = createFontConfig({ lineHeight: 1.2 });
 
-      const height = measurer.measureTextHeight('Hello', fontConfig);
-
-      expect(height).toBe(metricsValues.fontAscent + metricsValues.fontDescent);
-    });
-
-    it('height is consistent for same font config', () => {
-      const measurer = new CanvasMeasurer();
-      const fontConfig = createFontConfig();
-
-      const heightA = measurer.measureTextHeight('A', fontConfig);
-      const heightZ = measurer.measureTextHeight('Z', fontConfig);
-
-      expect(heightA).toBe(heightZ);
+      expect(measurer.measureTextHeight('A', fontConfig)).toBeCloseTo(14.4);
+      expect(measurer.measureTextHeight('Z', fontConfig)).toBeCloseTo(14.4);
     });
   });
 
@@ -328,6 +422,14 @@ describe('CanvasMeasurer', () => {
         expect(computeTextWidth(line)).toBeLessThanOrEqual(60);
       });
       expect(lines.join(' ')).toBe('Hello world test');
+    });
+
+    it('wraps by the transformed width', () => {
+      const measurer = new CanvasMeasurer();
+
+      measurer.splitTextToSize('ab cd', 100, createFontConfig({ textTransform: 'uppercase' }));
+
+      expect(mockContext.measureText).toHaveBeenCalledWith('AB CD');
     });
 
     it('splits long word by characters', () => {

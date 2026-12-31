@@ -1,30 +1,48 @@
-import { DomMeasurer } from '../layout/measurement';
+import { MeasuredHtmlFormatterConfiguration } from './configuration';
+import { MeasuredHtmlLayout } from '../rendering/html/measured_html_layout';
 import MeasurementBasedFormatter from './measurement_based_formatter';
-import PositionedHtmlRenderer from '../rendering/html/positioned_html_renderer';
 import Song from '../chord_sheet/song';
+import { drawMeasuredHtmlLayout } from '../rendering/html/measured_html_drawer';
 import { getMeasuredHtmlDefaultConfig } from './configuration/default_config_manager';
-import { LayoutConfig, LayoutEngine, layoutNeedsTotalPageAwareAutoHeight } from '../layout/engine';
-import { MeasuredHtmlFormatterConfiguration, resolveFontConfiguration } from './configuration';
+import { planMeasuredHtmlLayout } from '../rendering/html/plan_measured_html_layout';
+import { DomMeasurer, Measurer } from '../layout/measurement';
 
 declare type HTMLElement = any;
 
+export interface MeasuredHtmlFormatterOptions {
+  /**
+   * The measurer to lay out with. The formatter never disposes a measurer it was given. Without one, the
+   * formatter makes a {@link DomMeasurer} when it first lays out, and disposes it in {@link dispose}.
+   */
+  measurer?: Measurer;
+}
+
 /**
  * MeasuredHtmlFormatter formats a song into HTML with absolute positioning.
+ *
+ * {@link format} runs in two steps that you can also call on their own: {@link computeLayout} measures and places
+ * everything and returns plain data, and {@link draw} turns that data into HTML. The first step needs no DOM
+ * when the measurer needs none (such as a {@link CanvasMeasurer} on an `OffscreenCanvas`), so it can run in a web
+ * worker. See also {@link computeMeasuredHtmlLayout} and {@link drawMeasuredHtmlLayout}.
  */
 class MeasuredHtmlFormatter extends MeasurementBasedFormatter<MeasuredHtmlFormatterConfiguration> {
-  private song: Song = new Song();
+  private layout: MeasuredHtmlLayout | null = null;
 
-  private renderer: PositionedHtmlRenderer | null = null;
+  private readonly container: HTMLElement | null;
 
-  private readonly container: HTMLElement;
+  private readonly givenMeasurer: Measurer | null;
+
+  private ownMeasurer: DomMeasurer | null = null;
 
   /**
    * Creates a new HTML formatter
-   * @param container The HTML container element to render into
+   * @param container The HTML container element to render into. Only {@link format} and {@link draw} need it.
+   * @param options Formatter options, such as the measurer
    */
-  constructor(container: HTMLElement) {
+  constructor(container?: HTMLElement | null, options: MeasuredHtmlFormatterOptions = {}) {
     super();
-    this.container = container;
+    this.container = container ?? null;
+    this.givenMeasurer = options.measurer ?? null;
   }
 
   /**
@@ -39,162 +57,73 @@ class MeasuredHtmlFormatter extends MeasurementBasedFormatter<MeasuredHtmlFormat
    * @param song - The song to format.
    */
   format(song: Song): void {
-    const preparedSong = this.prepareSong(song);
-    this.song = preparedSong;
-    this.collectSongMap(preparedSong);
-
-    // Clear the container
-    while (this.container.firstChild) {
-      this.container.removeChild(this.container.firstChild);
-    }
-
-    // Create the HTML renderer
-    this.renderer = new PositionedHtmlRenderer(
-      preparedSong,
-      this.container,
-      this.configuration,
-    );
-
-    // Initialize the renderer
-    this.renderer.initialize();
-
-    const layoutResult = this.computePageAwareParagraphLayouts();
-
-    // Render everything with a single call
-    this.renderer.render(layoutResult.layouts, { totalPages: layoutResult.totalPages });
-  }
-
-  private computeParagraphLayouts(totalPages?: number) {
-    const layoutEngine = this.createLayoutEngine(totalPages);
-    const layouts = layoutEngine.computeParagraphLayouts();
-
-    return {
-      layouts,
-      totalPages: layoutEngine.getComputedPageCount(),
-      maxUsedColumn: layoutEngine.getComputedMaxUsedColumn(),
-    };
-  }
-
-  private computePageAwareParagraphLayouts() {
-    let result = this.computeParagraphLayouts();
-    this.renderer!.setContentFrame(result.maxUsedColumn);
-
-    if (!this.needsPageAwareLayoutPass()) {
-      return result;
-    }
-
-    for (let i = 0; i < 3; i += 1) {
-      const nextResult = this.computeParagraphLayouts(result.totalPages);
-      const stable = nextResult.totalPages === result.totalPages &&
-        nextResult.maxUsedColumn === result.maxUsedColumn;
-      result = nextResult;
-      this.renderer!.setContentFrame(result.maxUsedColumn);
-      if (stable) {
-        return result;
-      }
-    }
-
-    return result;
-  }
-
-  private needsPageAwareLayoutPass(): boolean {
-    const { layout } = this.configuration;
-    const hasAutoHeightSection = layout.header?.height === 'auto' || layout.footer?.height === 'auto';
-    return layoutNeedsTotalPageAwareAutoHeight(layout) ||
-      (layout.global.contentWidth === 'fit-columns' && hasAutoHeightSection);
+    this.draw(this.computeLayout(song));
   }
 
   /**
-   * Create the layout engine with the appropriate configuration
+   * Measures and places every element of the song, and returns the result as plain data. It does not touch the
+   * DOM unless the measurer does. It also updates {@link diagnostics} and {@link songMapEntries}.
+   * @param song - The song to lay out.
    */
-  // eslint-disable-next-line max-lines-per-function
-  private createLayoutEngine(totalPages = Number.MAX_SAFE_INTEGER): LayoutEngine {
-    if (!this.renderer) {
-      throw new Error('Renderer not initialized');
+  computeLayout(song: Song): MeasuredHtmlLayout {
+    const preparedSong = this.prepareSong(song);
+    this.collectSongMap(preparedSong);
+    return planMeasuredHtmlLayout(preparedSong, this.configuration, this.getMeasurer());
+  }
+
+  /**
+   * Draws a layout into the container, replacing what was there. It does not measure.
+   * @param layout - A layout from {@link computeLayout} or {@link computeMeasuredHtmlLayout}.
+   */
+  draw(layout: MeasuredHtmlLayout): void {
+    if (!this.container) {
+      throw new Error('MeasuredHtmlFormatter needs a container to draw into');
     }
 
-    // Get dimensions and metadata from the renderer
-    const rendererMetadata = this.renderer.getDocumentMetadata();
-    const { dimensions } = rendererMetadata;
+    drawMeasuredHtmlLayout(layout, this.container);
+    this.layout = layout;
+  }
 
-    // Create the layout configuration
-    const layoutConfig: LayoutConfig = {
-      width: dimensions.columnWidth,
-      fonts: {
-        chord: resolveFontConfiguration(this.configuration.fonts, 'chord'),
-        rhythmSymbol: resolveFontConfiguration(this.configuration.fonts, 'rhythmSymbol'),
-        barline: resolveFontConfiguration(this.configuration.fonts, 'barline'),
-        instruction: resolveFontConfiguration(this.configuration.fonts, 'instruction'),
-        noChord: resolveFontConfiguration(this.configuration.fonts, 'noChord'),
-        annotation: resolveFontConfiguration(this.configuration.fonts, 'annotation'),
-        lyrics: resolveFontConfiguration(this.configuration.fonts, 'text'),
-        comment: this.configuration.fonts.comment,
-        sectionLabel: this.configuration.fonts.sectionLabel,
-      },
-      chordSpacing: this.configuration.layout.sections.global.chordSpacing,
-      chordLyricSpacing: this.configuration.layout.sections.global.chordLyricSpacing,
-      linePadding: this.configuration.layout.sections.global.linePadding,
-      useUnicodeModifiers: this.configuration.useUnicodeModifiers,
-      normalizeChords: this.configuration.normalizeChords,
-      normalizeChordSuffix: this.configuration.normalizeChordSuffix,
-      chordRendering: this.configuration.chordRendering,
-      unicodeFallback: this.configuration.unicodeFallback,
-
-      // Column and page layout information
-      totalPages,
-      minY: this.renderer.getContentStartY(1, totalPages),
-      getMinYForPage: (page, pages) => this.renderer!.getContentStartY(page, pages),
-      columnWidth: dimensions.columnWidth,
-      columnCount: dimensions.effectiveColumnCount,
-      columnSpacing: this.configuration.layout.sections.global.columnSpacing,
-      minColumnWidth: this.configuration.layout.sections.global.minColumnWidth,
-      maxColumnWidth: this.configuration.layout.sections.global.maxColumnWidth,
-      paragraphSpacing: this.configuration.layout.sections.global.paragraphSpacing || 0,
-      columnBottomY: this.renderer.getContentBottomY(1, totalPages),
-      getColumnBottomYForPage: (page, pages) => this.renderer!.getContentBottomY(page, pages),
-      displayLyricsOnly: !!this.configuration.layout.sections?.base?.display?.lyricsOnly,
-      repeatedSections: this.configuration.layout.sections?.base?.display?.repeatedSections,
-      expandChorusDirective: this.configuration.expandChorusDirective,
-      renderOrder: this.configuration.renderOrder,
-      repeatPresentation: this.configuration.repeatPresentation,
-    };
-
-    // Return the layout engine
-    return new LayoutEngine(
-      this.song,
-      new DomMeasurer(),
-      layoutConfig,
-    );
+  /**
+   * The layout drawn last, or null before the first draw.
+   */
+  getLayout(): MeasuredHtmlLayout | null {
+    return this.layout;
   }
 
   /**
    * Gets the HTML output
    */
   getHTML(): HTMLElement {
-    if (!this.renderer) {
+    if (!this.layout) {
       throw new Error('Renderer not initialized');
     }
-    return this.renderer.getHTML();
+    return this.container;
   }
 
   /**
    * Generates HTML as a string
    */
   getHTMLString(): string {
-    if (!this.renderer) {
-      throw new Error('Renderer not initialized');
-    }
-    return this.renderer.getHTML().outerHTML;
+    return this.getHTML().outerHTML;
   }
 
   /**
-   * Clean up resources when the formatter is no longer needed
+   * Clean up resources when the formatter is no longer needed. Disposes the measurer the formatter made. The
+   * formatter makes a new one if you format again.
    */
   dispose(): void {
-    if (this.renderer) {
-      this.renderer.dispose();
-      this.renderer = null;
+    if (this.ownMeasurer) {
+      this.ownMeasurer.dispose();
+      this.ownMeasurer = null;
     }
+    this.layout = null;
+  }
+
+  private getMeasurer(): Measurer {
+    if (this.givenMeasurer) return this.givenMeasurer;
+    if (!this.ownMeasurer) this.ownMeasurer = new DomMeasurer();
+    return this.ownMeasurer;
   }
 }
 
