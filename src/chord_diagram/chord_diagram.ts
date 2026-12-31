@@ -190,7 +190,7 @@ class ChordDiagram {
   }
 
   get barreOverhang() {
-    return this.config.neckWidth / 10;
+    return Math.min(this.config.neckWidth / 10, this.stringSpacing / 2);
   }
 
   render(renderer: Renderer) {

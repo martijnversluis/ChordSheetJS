@@ -27,6 +27,19 @@ describe('ChordDiagram string spacing', () => {
     });
   });
 
+  it('extends a barre at most halfway to the next string', () => {
+    const { diagram, renderer } = renderDiagram({
+      stringCount: 12,
+      barres: [{ from: 3, to: 5, fret: 1 }],
+      baseFret: 5,
+    });
+
+    const [{ x, width }] = renderer.rect.mock.calls[0];
+
+    expect(x).toBeCloseTo(diagram.neckX + (1.5 * diagram.stringSpacing));
+    expect(width).toBeCloseTo(3 * diagram.stringSpacing);
+  });
+
   it('renders a single string at the start of the neck', () => {
     const { diagram, renderer } = renderDiagram({
       stringCount: 1,
