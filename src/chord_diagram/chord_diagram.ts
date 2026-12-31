@@ -185,6 +185,14 @@ class ChordDiagram {
     return this.config.nutThickness - this.config.fretThickness;
   }
 
+  get stringSpacing() {
+    return this.config.neckWidth / Math.max(this.chordDiagramDefinition.stringCount - 1, 1);
+  }
+
+  get barreOverhang() {
+    return Math.min(this.config.neckWidth / 10, this.stringSpacing / 2);
+  }
+
   render(renderer: Renderer) {
     this.renderer = renderer;
     this.renderTitle(renderer);
@@ -216,9 +224,9 @@ class ChordDiagram {
 
     repeat(stringCount, (stringIndex) => {
       renderer.line({
-        x1: this.neckX + (stringIndex * (this.config.neckWidth / (stringCount - 1))),
+        x1: this.neckX + (stringIndex * this.stringSpacing),
         y1: this.neckY,
-        x2: this.neckX + (stringIndex * (this.config.neckWidth / (stringCount - 1))),
+        x2: this.neckX + (stringIndex * this.stringSpacing),
         y2: this.neckY + this.config.neckHeight,
         thickness: this.config.stringThickness,
         color: this.config.stringColor,
@@ -280,12 +288,12 @@ class ChordDiagram {
   }
 
   renderOpenStringIndicators(renderer: Renderer) {
-    const { openStrings, stringCount } = this.chordDiagramDefinition;
+    const { openStrings } = this.chordDiagramDefinition;
 
     openStrings.forEach((stringNumber: StringNumber) => {
       renderer.circle({
         size: this.config.stringIndicatorSize,
-        x: this.neckX + ((stringNumber - 1) * (this.config.neckWidth / (stringCount - 1))),
+        x: this.neckX + ((stringNumber - 1) * this.stringSpacing),
         y: this.stringIndicatorY,
         thickness: this.config.openStringIndicatorThickness,
       });
@@ -293,10 +301,10 @@ class ChordDiagram {
   }
 
   renderUnusedStringIndicators(renderer: Renderer) {
-    const { stringCount, unusedStrings } = this.chordDiagramDefinition;
+    const { unusedStrings } = this.chordDiagramDefinition;
 
     unusedStrings.forEach((stringNumber: StringNumber) => {
-      const x = this.neckX + ((stringNumber - 1) * (this.config.neckWidth / (stringCount - 1)));
+      const x = this.neckX + ((stringNumber - 1) * this.stringSpacing);
       const y = this.stringIndicatorY;
       const size = this.config.stringIndicatorSize;
 
@@ -335,19 +343,18 @@ class ChordDiagram {
   }
 
   renderBarres(renderer: Renderer) {
-    const { barres, fretCount, stringCount } = this.chordDiagramDefinition;
+    const { barres, fretCount } = this.chordDiagramDefinition;
     const fretSpacing = (this.config.neckHeight - this.nutThicknessCorrection) / fretCount;
     const barreHeight = fretSpacing / 3.0;
-    const stringSpacing = this.config.neckWidth / (stringCount - 1);
 
     barres.forEach(({ from, to, fret }: Barre) => {
       const stringSpaceCount = to - from;
 
       renderer.rect({
-        x: this.neckX + (from - 1.5) * stringSpacing,
+        x: this.neckX + ((from - 1) * this.stringSpacing) - this.barreOverhang,
         y: this.neckY + this.nutThicknessCorrection + ((fret - 0.5) * fretSpacing) - (barreHeight / 2) +
            this.config.fingerIndicatorOffset,
-        width: (stringSpaceCount + 1) * stringSpacing,
+        width: (stringSpaceCount * this.stringSpacing) + (2 * this.barreOverhang),
         height: barreHeight,
         thickness: this.config.barreThickness,
         radius: 8,
@@ -358,8 +365,7 @@ class ChordDiagram {
 
   renderFingerNumberIndicators(renderer: Renderer) {
     if (!this.config.showFingerNumbers) return;
-    const { markers, stringCount } = this.chordDiagramDefinition;
-    const stringSpacing = this.config.neckWidth / (stringCount - 1);
+    const { markers } = this.chordDiagramDefinition;
 
     markers.forEach(({ string, finger }: StringMarker) => {
       if (!finger) return;
@@ -368,7 +374,7 @@ class ChordDiagram {
         `${finger}`,
         {
           fontSize: this.config.fingerNumberFontSize,
-          x: this.neckX + ((string - 1) * stringSpacing),
+          x: this.neckX + ((string - 1) * this.stringSpacing),
           y: this.fingerNumberIndicatorsY,
         },
       );
