@@ -170,7 +170,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
       const tag = line.items[0] as Tag;
 
       if (!tag.isStandardOrCustomMetaTag(additionalMetadataDirectives)) {
-        return `{meta: ${tag.originalName} ${this.formatTagValue(tag.value, metadata)}}`;
+        return `{meta${this.formatSelector(tag)}: ${tag.originalName} ${this.formatTagValue(tag.value, metadata)}}`;
       }
       return this.formatTag(tag, metadata);
     });
@@ -286,7 +286,7 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
   }
 
   formatTag(tag: Tag, metadata: Metadata): string {
-    const directiveName = this.formatDirectiveName(tag);
+    const directiveName = `${this.formatDirectiveName(tag)}${this.formatSelector(tag)}`;
 
     if (tag.hasAttributes()) {
       return `{${directiveName}: ${this.formatTagAttributes(tag, metadata)}}`;
@@ -309,6 +309,10 @@ class ChordProFormatter extends Formatter<ChordProFormatterConfiguration> {
       default:
         return tag.originalName;
     }
+  }
+
+  private formatSelector({ selector, isNegated }: Tag): string {
+    return selector ? `-${selector}${isNegated ? '!' : ''}` : '';
   }
 
   private directiveNameNormalizationFor(name: string) {

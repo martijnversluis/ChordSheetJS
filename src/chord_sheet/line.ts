@@ -135,6 +135,8 @@ class Line {
     clonedLine.type = this.type;
     clonedLine.key = this.key;
     clonedLine.transposeKey = this.transposeKey;
+    clonedLine.selector = this.selector;
+    clonedLine.selectorIsNegated = this.selectorIsNegated;
     return clonedLine;
   }
 

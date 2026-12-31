@@ -440,7 +440,7 @@ class Tag extends AstComponent {
    * @returns {Tag} The cloned tag
    */
   clone(): Tag {
-    return new Tag(this._originalName, this.value, null, this.attributes);
+    return new Tag(this._originalName, this.value, null, this.attributes, this.selector, this.isNegated);
   }
 
   toString(): string {
@@ -448,7 +448,7 @@ class Tag extends AstComponent {
   }
 
   set({ value }: { value: string }): Tag {
-    return new Tag(this._originalName, value, null, this.attributes);
+    return new Tag(this._originalName, value, null, this.attributes, this.selector, this.isNegated);
   }
 
   setAttribute(name: string, value: string) {
@@ -460,6 +460,8 @@ class Tag extends AstComponent {
         ...this.attributes,
         [name]: value,
       },
+      this.selector,
+      this.isNegated,
     );
   }
 }
