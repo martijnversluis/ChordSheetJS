@@ -5,17 +5,28 @@ import SongMap from './song_map';
 import SongMapOccurrence from './song_map_occurrence';
 import SongSection from './song_section';
 import Tag from '../chord_sheet/tag';
+import commentHeading from './comment_heading';
 
 import { RepeatPresentation } from './presentation';
 import { isCondensed, occurrenceRuns, repeatLabel } from './repeat_grouping';
 
-/** Returns the section lines with the repeat count in the label of the section delimiter */
+function withRepeatCount(item: Tag, isCommentHeading: boolean, count: number): Tag {
+  if (item.isSectionStart()) return item.setAttribute('label', repeatLabel(item.label, count));
+  if (isCommentHeading) return item.set({ value: repeatLabel(item.value, count) });
+  return item;
+}
+
+/**
+ * Returns the section lines with the repeat count in the heading: the label of the section directive, or the
+ * text of the comment heading
+ */
 function withRepeatLabel(section: SongSection, count: number): Line[] {
-  return section.lines.map((line) => {
+  return section.lines.map((line, index) => {
     const clone = line.clone();
+    const isCommentHeading = index === 0 && commentHeading(line) !== null;
 
     clone.items = clone.items.map((item) => (
-      item instanceof Tag && item.isSectionStart() ? item.setAttribute('label', repeatLabel(item.label, count)) : item
+      item instanceof Tag ? withRepeatCount(item, isCommentHeading, count) : item
     ));
 
     return clone;
@@ -116,11 +127,13 @@ class MappedParagraphs {
   /**
    * Collects the lines that are not part of a section and attaches them to the block they precede, so they
    * travel along with the performance that renders that block. Lines that no performed block follows stay
-   * unattached and are rendered last.
+   * unattached and are rendered last. A recall line, such as a comment heading that recalls a section, is
+   * rendered by the occurrence it adds, so it does not travel along as well.
    */
   private collectUnmappedLines(): void {
     const blocks = this.blocksByLine();
     const performed = new Set(this.songMap.occurrences.map((occurrence) => occurrence.section));
+    const recalls = this.recallLineNumbers();
     let pending: Line[] = [];
 
     this.song.lines.forEach((line) => {
@@ -129,12 +142,18 @@ class MappedParagraphs {
       if (block && performed.has(block.section)) {
         this.attach(block, pending);
         pending = [];
-      } else if (!block && (line.hasRenderableItems() || line.isEmpty())) {
+      } else if (!block && !recalls.has(line.lineNumber) && (line.hasRenderableItems() || line.isEmpty())) {
         pending.push(line);
       }
     });
 
     this.unattached = pending;
+  }
+
+  private recallLineNumbers(): Set<number | null> {
+    return new Set(this.songMap.occurrences
+      .filter((occurrence) => occurrence.origin === 'recall' && occurrence.lineNumber !== null)
+      .map((occurrence) => occurrence.lineNumber));
   }
 
   private attach({ section, index }: SourceBlock, lines: Line[]): void {

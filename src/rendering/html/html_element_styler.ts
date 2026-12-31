@@ -1,5 +1,6 @@
 import { FontConfiguration } from '../../formatter/configuration';
 import { PositionedElement } from '../renderer';
+import { cssFontWeightAndStyle } from '../../layout/measurement/css_font';
 
 declare type HTMLElement = any;
 declare type CSSStyleDeclaration = any;
@@ -152,12 +153,7 @@ export class HtmlElementStyler {
   }
 
   private getNormalizedFontStyles(style: FontConfiguration): Partial<CSSStyleDeclaration> {
-    const bold = style.style.includes('bold');
-    const italic = style.style.includes('italic');
-    const fontWeight = style.weight ?? (bold ? 'bold' : 'normal');
-    let fontStyle = style.style || 'normal';
-    if (bold) fontStyle = 'normal';
-    if (italic) fontStyle = 'italic';
+    const { fontWeight, fontStyle } = cssFontWeightAndStyle(style);
     const color = this.normalizeColor(style.color);
 
     return {

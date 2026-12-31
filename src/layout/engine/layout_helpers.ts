@@ -86,3 +86,10 @@ export function shouldSkipParagraph(lineLayouts: LineLayout[][], lyricsOnly = fa
 
   return counts.nonLyricLines === 1 && counts.chordLyricPairLines === 0;
 }
+
+/**
+ * Whether every layout of a line is empty, as for a line of chords laid out without chords
+ */
+export function isEmptyLayout(lineLayouts: LineLayout[]): boolean {
+  return lineLayouts.every((layout) => layout.type === 'Empty');
+}
