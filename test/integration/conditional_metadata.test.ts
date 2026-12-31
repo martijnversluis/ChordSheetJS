@@ -26,6 +26,25 @@ describe('conditional metadata directives', () => {
     });
   });
 
+  describe('with meta expressions', () => {
+    it.each([
+      ['{x_k: Eb}\n{key-piano: F}\n{key: %{x_k}}\n[Eb]a'],
+      ['{x_k: Eb}\n{key: %{x_k}}\n{key-piano: F}\n[Eb]a'],
+    ])('evaluates the unconditional key in %j', (chordSheet) => {
+      const song = parse(chordSheet);
+
+      expect(song.key).toEqual('Eb');
+      expect(new TextFormatter({ key: Key.parse('D') }).format(song)).toEqual('D\na');
+      expect(song.setCapo(2).metadata.get('_key')).toEqual('F');
+    });
+
+    it('evaluates the unconditional capo', () => {
+      const song = parse('{x_c: 2}\n{capo-guitar: 5}\n{capo: %{x_c}}\n{key: C}\n[C]a').decapo();
+
+      expect(formatChordPro(song)).toEqual('{x_c: 2}\n{key: D}\n[D]a');
+    });
+  });
+
   it('keeps the metadata order of other conditional directives', () => {
     expect(parse('{title-guitar: G}\n{title: T}').metadata.get('title')).toEqual(['G', 'T']);
   });
@@ -76,16 +95,47 @@ describe('conditional metadata directives', () => {
 
   describe('Song#changeMetadata', () => {
     it.each([
-      ['before', '{title-guitar: G}\n{title: T}\n[C]a', '{title-guitar: G}\n{title: New}\n[C]a'],
+      ['before', '{title-guitar: G}\n{title: T}\n[C]a', '{title: New}\n{title-guitar: G}\n[C]a'],
       ['after', '{title: T}\n{title-guitar!: G}\n[C]a', '{title: New}\n{title-guitar!: G}\n[C]a'],
     ])('leaves a conditional directive %s the changed one alone', (_position, chordSheet, expected) => {
       expect(formatChordPro(parse(chordSheet).changeMetadata('title', 'New'))).toEqual(expected);
     });
 
+    it.each([
+      ['{title-guitar: G}\n{title: T}\n[C]a'],
+      ['{title: T}\n{title-guitar: G}\n[C]a'],
+      ['{title-guitar: G}\n[C]a'],
+      ['{meta-guitar: title G}\n{subtitle: S}{title: T}\n[C]a'],
+    ])('sets a title that is kept by later changes to %j', (chordSheet) => {
+      const song = parse(chordSheet).changeMetadata('title', 'New');
+
+      expect(song.title).toEqual('New');
+      expect(song.transpose(1).title).toEqual('New');
+      expect(parse(formatChordPro(song)).title).toEqual('New');
+    });
+
+    it('sets multiple values before a conditional directive', () => {
+      const song = parse('{artist-guitar: G}\n{artist: A}\n[C]a').changeMetadata('artist', ['X', 'Y']);
+
+      expect(formatChordPro(song)).toEqual('{artist: X}\n{artist: Y}\n{artist-guitar: G}\n[C]a');
+    });
+
+    it.each(['verse', 'verse-piano'])('does not split a %s that contains a conditional directive', (section) => {
+      const song = parse(`{start_of_${section}}\n[C]a\n{title-guitar: G}\n[F]b\n{end_of_verse}`);
+
+      expect(song.changeMetadata('title', 'New').bodyParagraphs).toHaveLength(song.bodyParagraphs.length);
+    });
+
+    it('sets a chord style that is kept by later changes', () => {
+      const song = parse('{key: C}\n{chord_style-guitar: number}\n[C]a').changeMetadata('chord_style', 'solfege');
+
+      expect(new TextFormatter().format(song.clone())).toEqual('Do\na');
+    });
+
     it('replaces only the unconditional directives with multiple values', () => {
       const song = parse('{artist: A}\n{artist-guitar: G}\n{artist: B}\n[C]a').changeMetadata('artist', ['X', 'Y']);
 
-      expect(formatChordPro(song)).toEqual('{artist-guitar: G}\n{artist: X}{artist: Y}\n[C]a');
+      expect(formatChordPro(song)).toEqual('{artist: X}\n{artist: Y}\n{artist-guitar: G}\n[C]a');
     });
 
     it('removes conditional directives when passing null', () => {

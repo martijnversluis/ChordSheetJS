@@ -263,14 +263,38 @@ class Song extends MetadataAccessors {
   private updateDirectives(metadata: Record<string, string | string[] | null>): Song {
     const updates = { ...metadata };
 
+    const overridden = filterObject<string | string[] | null>(updates, (key, value) => (
+      value !== null && this.isOverriddenByConditionalDirective(key, value)
+    ));
+
     const newMetadata: Record<string, string | string[] | null> =
       filterObject<string | string[] | null>(updates, (key, value) => (
-        value !== null && (!this.metadata.contains(key) || this.hasOnlyConditionalDirectives(key))
+        value !== null && !(key in overridden) &&
+          (!this.metadata.contains(key) || this.hasOnlyConditionalDirectives(key))
       ));
 
-    const updatedSong = this.changeOrDeleteDirectives(updates);
+    const updatedSong = this.changeOrDeleteDirectives(updates, Object.keys(overridden));
+    updatedSong.insertBeforeConditionalDirectives(overridden);
     updatedSong.insertDirectives(newMetadata);
     return updatedSong;
+  }
+
+  private isOverriddenByConditionalDirective(name: string, value: string | string[]): boolean {
+    if (Song.isKeyOrCapo(name)) return false;
+
+    const tags = this.metaTags().filter((tag) => tag.name === name);
+    return !!tags[0]?.selector || (Array.isArray(value) && tags.some((tag) => tag.selector));
+  }
+
+  private insertBeforeConditionalDirectives(metadata: Record<string, string | string[] | null>): void {
+    Object.keys(metadata).forEach((name) => {
+      const index = this.lines.findIndex((line) => (
+        line.items.some((item) => item instanceof Tag && item.isMetaTag() && item.name === name)
+      ));
+
+      const newLines = this.createMetadataLines({ [name]: metadata[name] });
+      this.spliceLines(index, newLines.map(({ items }) => Object.assign(this.lines[index].clone(), { items })));
+    });
   }
 
   hasOnlyConditionalDirectives(name: string): boolean {
@@ -278,8 +302,9 @@ class Song extends MetadataAccessors {
     return tags.length > 0 && tags.every((tag) => tag.selector);
   }
 
-  private changeOrDeleteDirectives(updates: Record<string, string | string[] | null>) {
+  private changeOrDeleteDirectives(updates: Record<string, string | string[] | null>, overridden: string[]) {
     const pendingUpdates = { ...updates };
+    overridden.forEach((name) => { pendingUpdates[name] = null; });
 
     return this.mapItems((item: Item) => {
       if (!(item instanceof Tag)) {
@@ -745,8 +770,12 @@ Or set the song key before changing key:
   }
 
   private static conditionalKeyAndCapoLast(tags: Tag[]): Tag[] {
-    const isLast = ({ name, selector }: Tag) => [CAPO, KEY].includes(name) && !!selector;
+    const isLast = ({ name, selector }: Tag) => Song.isKeyOrCapo(name) && !!selector;
     return [...tags.filter((tag) => !isLast(tag)), ...tags.filter(isLast)];
+  }
+
+  private static isKeyOrCapo(name: string): boolean {
+    return [CAPO, KEY].includes(name);
   }
 
   private metaTags(configuration?: Configuration): Tag[] {
