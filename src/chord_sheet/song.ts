@@ -263,18 +263,48 @@ class Song extends MetadataAccessors {
   private updateDirectives(metadata: Record<string, string | string[] | null>): Song {
     const updates = { ...metadata };
 
+    const overridden = filterObject<string | string[] | null>(updates, (key, value) => (
+      value !== null && this.isOverriddenByConditionalDirective(key, value)
+    ));
+
     const newMetadata: Record<string, string | string[] | null> =
       filterObject<string | string[] | null>(updates, (key, value) => (
-        value !== null && !this.metadata.contains(key)
+        value !== null && !(key in overridden) &&
+          (!this.metadata.contains(key) || this.hasOnlyConditionalDirectives(key))
       ));
 
-    const updatedSong = this.changeOrDeleteDirectives(updates);
+    const updatedSong = this.changeOrDeleteDirectives(updates, Object.keys(overridden));
+    updatedSong.insertBeforeConditionalDirectives(overridden);
     updatedSong.insertDirectives(newMetadata);
     return updatedSong;
   }
 
-  private changeOrDeleteDirectives(updates: Record<string, string | string[] | null>) {
+  private isOverriddenByConditionalDirective(name: string, value: string | string[]): boolean {
+    if (Song.isKeyOrCapo(name)) return false;
+
+    const tags = this.metaTags().filter((tag) => tag.name === name);
+    return !!tags[0]?.selector || (Array.isArray(value) && tags.some((tag) => tag.selector));
+  }
+
+  private insertBeforeConditionalDirectives(metadata: Record<string, string | string[] | null>): void {
+    Object.keys(metadata).forEach((name) => {
+      const index = this.lines.findIndex((line) => (
+        line.items.some((item) => item instanceof Tag && item.isMetaTag() && item.name === name)
+      ));
+
+      const newLines = this.createMetadataLines({ [name]: metadata[name] });
+      this.spliceLines(index, newLines.map(({ items }) => Object.assign(this.lines[index].clone(), { items })));
+    });
+  }
+
+  hasOnlyConditionalDirectives(name: string): boolean {
+    const tags = this.metaTags().filter((tag) => tag.name === name);
+    return tags.length > 0 && tags.every((tag) => tag.selector);
+  }
+
+  private changeOrDeleteDirectives(updates: Record<string, string | string[] | null>, overridden: string[]) {
     const pendingUpdates = { ...updates };
+    overridden.forEach((name) => { pendingUpdates[name] = null; });
 
     return this.mapItems((item: Item) => {
       if (!(item instanceof Tag)) {
@@ -284,6 +314,10 @@ class Song extends MetadataAccessors {
       const tag = item as Tag;
 
       if (!(tag.name in pendingUpdates && tag.isMetaTag())) {
+        return item;
+      }
+
+      if (tag.selector && updates[tag.name] !== null) {
         return item;
       }
 
@@ -373,23 +407,28 @@ class Song extends MetadataAccessors {
     let sourceKey: Key | null = null;
     let transposedKey: Key | null = null;
     const chordContext = ChordTranspositionContext.forSong(this);
+    const useConditionalKeys = this.hasOnlyConditionalDirectives(KEY);
     const transposedSong = this.mapItems((item) => {
       if (item instanceof Tag && item.name === KEY) {
-        sourceKey = Key.wrapOrFail(item.value);
-        transposedKey = sourceKey.transpose(delta).normalize();
-        if (accidental) transposedKey = transposedKey.preferAccidental(accidental);
-        return item.set({ value: transposedKey.toString() });
+        const key = Key.wrapOrFail(item.value);
+        const targetKey = Song.transposeKey(key, delta, accidental);
+        if (!item.selector || useConditionalKeys) [sourceKey, transposedKey] = [key, targetKey];
+        return item.set({ value: targetKey.toString() });
       }
       if (item instanceof ChordLyricsPair) {
         return chordContext.transpose(item, delta, sourceKey, transposedKey, normalizeChordSuffix, accidental);
       }
-      if (item instanceof Literal && Song.isMusicalSection(item.parentLine)) {
-        return Song.transposeLiteral(item, delta, sourceKey, transposedKey, normalizeChordSuffix, accidental);
-      }
-      return item;
+      return item instanceof Literal && Song.isMusicalSection(item.parentLine) ?
+        Song.transposeLiteral(item, delta, sourceKey, transposedKey, normalizeChordSuffix, accidental) :
+        item;
     });
 
     return chordContext.sequenceEnharmonics ? transposedSong.normalizeChordSequences() : transposedSong;
+  }
+
+  private static transposeKey(key: Key, delta: number, accidental: Accidental | null): Key {
+    const transposedKey = key.transpose(delta).normalize();
+    return accidental ? transposedKey.preferAccidental(accidental) : transposedKey;
   }
 
   private static transposeLiteral(
@@ -715,25 +754,40 @@ Or set the song key before changing key:
     metadata.setProvider('key_actual', () => metadata.getSingle('_key') ?? metadata.getSingle('key'));
     metadata.setProvider('key_from', () => metadata.getSingle('key'));
 
-    this.foreachItem((item: Item) => {
-      if (!(item instanceof Tag)) {
-        return;
-      }
+    const tags = this.metaTags(configuration);
 
-      if (!item.isMetaTag(configuration?.metadata.additionalMetadataDirectives ?? [])) {
-        return;
-      }
-
-      const { selector, isNegated } = item;
+    (configuration ? tags : Song.conditionalKeyAndCapoLast(tags)).forEach((tag) => {
+      const { selector, isNegated } = tag;
 
       if (selector && configuration && !testSelector({ selector, isNegated }, { metadata, configuration })) {
         return;
       }
 
-      metadata.add(item.name, item.value, item.expression);
+      metadata.add(tag.name, tag.value, tag.expression);
     });
 
     return metadata;
+  }
+
+  private static conditionalKeyAndCapoLast(tags: Tag[]): Tag[] {
+    const isLast = ({ name, selector }: Tag) => Song.isKeyOrCapo(name) && !!selector;
+    return [...tags.filter((tag) => !isLast(tag)), ...tags.filter(isLast)];
+  }
+
+  private static isKeyOrCapo(name: string): boolean {
+    return [CAPO, KEY].includes(name);
+  }
+
+  private metaTags(configuration?: Configuration): Tag[] {
+    const tags: Tag[] = [];
+
+    this.foreachItem((item: Item) => {
+      if (item instanceof Tag && item.isMetaTag(configuration?.metadata.additionalMetadataDirectives ?? [])) {
+        tags.push(item);
+      }
+    });
+
+    return tags;
   }
 
   get chordDefinitions(): ChordDefinitionSet {

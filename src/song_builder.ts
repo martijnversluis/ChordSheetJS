@@ -54,6 +54,12 @@ class SongBuilder {
     return null;
   }
 
+  private get lineKey(): string | null {
+    if (this.currentKey || this.song.hasOnlyConditionalDirectives(KEY)) return this.currentKey;
+
+    return this.song.getMetadata().getSingle(KEY);
+  }
+
   addLine(line?: Line): Line {
     if (line) {
       this.currentLine = line;
@@ -64,7 +70,7 @@ class SongBuilder {
 
     this.setCurrentProperties(this.sectionType, this.selector, this.selectorIsNegated);
     this.currentLine.transposeKey = this.transposeKey;
-    this.currentLine.key = this.currentKey || this.song.getMetadata().getSingle(KEY);
+    this.currentLine.key = this.lineKey;
     this.currentLine.lineNumber = this.lines.length - 1;
     return this.currentLine;
   }

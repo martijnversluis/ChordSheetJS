@@ -164,28 +164,28 @@ class Metadata extends MetadataAccessors implements Iterable<[string, string | s
   }
 
   /**
-   * Evaluates any `%{...}` meta expressions inside a metadata value. Only scalar string values are
-   * evaluated; array values and values without meta expressions are returned unchanged. A guard
-   * prevents infinite recursion when a value references itself.
+   * Evaluates any `%{...}` meta expressions inside a metadata value. Each item of an array value is
+   * evaluated separately; values without meta expressions are returned unchanged. A guard prevents
+   * infinite recursion when a value references itself.
    */
   private evaluateValue(prop: string, value: string | string[]): string | string[] {
-    if (typeof value !== 'string' || this.evaluating.has(prop)) {
-      return value;
-    }
-
-    const expression = this.parseValue(value);
-
-    if (!expression) {
+    if (this.evaluating.has(prop)) {
       return value;
     }
 
     this.evaluating.add(prop);
 
     try {
-      return expression.evaluate(this, this.separator);
+      return Array.isArray(value) ? value.map((item) => this.evaluateItem(item)) : this.evaluateItem(value);
     } finally {
       this.evaluating.delete(prop);
     }
+  }
+
+  private evaluateItem(value: string): string {
+    const expression = typeof value === 'string' ? this.parseValue(value) : null;
+
+    return expression ? expression.evaluate(this, this.separator) : value;
   }
 
   private parseValue(value: string): Composite | null {
