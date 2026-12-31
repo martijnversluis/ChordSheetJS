@@ -32,6 +32,8 @@ Use canaries when a consuming app needs to test or ship a ChordSheetJS change be
 
 ### Publishing
 
+Log in with `npm login` first. Publishing uses `npm publish`, so npm can ask for 2FA in the browser.
+
 From the committed branch state you want to publish:
 
 ```bash
@@ -49,7 +51,7 @@ The script will:
 3. compute the next canary version from npm's published versions,
 4. temporarily write that version to `package.json`,
 5. run `yarn build:release`,
-6. publish with `yarn npm publish --tag canary`, and
+6. publish with `npm publish --tag canary`, and
 7. restore the working tree to the committed state.
 
 Use `--yes` to skip the confirmation prompt:
