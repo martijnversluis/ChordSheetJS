@@ -332,7 +332,7 @@ class ChordDiagram {
 
     markers.forEach(({ string, fret }: StringMarker) => {
       renderer.circle({
-        x: this.neckX + ((string - 1) * (this.config.neckWidth / 5)),
+        x: this.neckX + ((string - 1) * this.stringSpacing),
         y: this.neckY + this.nutThicknessCorrection +
            (fret * fretSpacing) - (fretSpacing / 2) + this.config.fingerIndicatorOffset,
         size: this.config.fingerIndicatorSize,
