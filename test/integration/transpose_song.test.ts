@@ -268,4 +268,36 @@ describe('transposing a song', () => {
       expect(new ChordProFormatter().format(updatedSong)).toEqual(changedSheet);
     });
   });
+
+  describe('non-chord bracketed text', () => {
+    it('leaves bracketed labels unchanged when changing key', () => {
+      const chordpro = heredoc`
+        {key: Em}
+        [Chorus]la [Verse2]la [Bridge]la`;
+
+      const expected = heredoc`
+        {key: Dm}
+        [Chorus]la [Verse2]la [Bridge]la`;
+
+      const song = new ChordProParser().parse(chordpro);
+      const updatedSong = song.changeKey('Dm');
+
+      expect(new ChordProFormatter().format(updatedSong)).toEqual(expected);
+    });
+
+    it('transposes real chords while leaving non-chord labels untouched', () => {
+      const chordpro = heredoc`
+        {key: C}
+        [Intro] [Am]Let it [C/G]be [Break] [G7alt]yeah [Ending]`;
+
+      const expected = heredoc`
+        {key: D}
+        [Intro] [Bm]Let it [D/A]be [Break] [A7alt]yeah [Ending]`;
+
+      const song = new ChordProParser().parse(chordpro);
+      const updatedSong = song.transpose(2);
+
+      expect(new ChordProFormatter().format(updatedSong)).toEqual(expected);
+    });
+  });
 });

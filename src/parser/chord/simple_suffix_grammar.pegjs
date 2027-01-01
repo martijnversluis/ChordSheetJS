@@ -26,5 +26,18 @@ AugmentedQuality
   = "aug"i
 
 Extensions
-  = "(" content:$([a-zA-Z0-9#\+\-o♭♯Δ∆△°ø⌀]+) ")" { return "(" + content + ")"; }
-  / $([a-zA-Z0-9#\+\-o♭♯Δ∆△°ø⌀]+)
+  = "(" ExtensionAtom+ ")"
+  / ExtensionAtom+
+
+ExtensionAtom
+  = "triangle"i
+  / "major"i / "minor"i
+  / "unis"i
+  / ("add"i / "omit"i) &([0-9#b+\-♭♯])
+  / ("dom"i / "no"i) &[0-9]
+  / "sus"i / "maj"i / "min"i / "aug"i / "dim"i / "alt"i
+  / "ma"i !"dd"i / "mi"i
+  / "M"
+  / [bo] &[0-9]
+  / "x" ![a-zA-Z]
+  / [0-9#\+\-♭♯Δ∆△°ø⌀]+
