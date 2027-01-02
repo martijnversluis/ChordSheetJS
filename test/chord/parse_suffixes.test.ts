@@ -32,5 +32,29 @@ describe('Chord', () => {
           });
         });
     });
+
+    it.each([
+      'Chorus',
+      'Verse2',
+      'Bridge',
+      'Intro',
+      'Ending',
+      'Break',
+      'Interlude',
+      'Guitar',
+      'Capo',
+    ])('returns null for non-chord text %s', (text) => {
+      expect(Chord.parse(text)).toBeNull();
+    });
+
+    it.each([
+      'G7alt',
+      'C(omit3)',
+      'Cm(maj7)',
+      'F#m7(b5)',
+      'Cadd9',
+    ])('parses valid extended chord %s', (chord) => {
+      expect(Chord.parseOrFail(chord).toString()).toEqual(chord);
+    });
   });
 });
